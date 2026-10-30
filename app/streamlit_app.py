@@ -1,0 +1,28 @@
+"""Group-level dashboard. Run from the repo root:
+
+python3 -m streamlit run app/streamlit_app.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import streamlit as st
+
+from pages_impl import page_baselines, page_cohort, page_groups
+
+st.set_page_config(page_title="Time in Limbo", layout="wide")
+
+navigation = st.navigation(
+    [
+        st.Page(page_cohort, title="Cohort", default=True),
+        st.Page(page_groups, title="Group duration"),
+        st.Page(page_baselines, title="Baseline check"),
+    ]
+)
+navigation.run()
