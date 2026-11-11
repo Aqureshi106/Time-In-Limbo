@@ -2,17 +2,18 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 
 from evaluation.baselines import KaplanMeierBaseline
 from evaluation.cohort import prepare_cohort, time_split
-from evaluation.constants import limits_statement
-from evaluation.metrics import c_index, calibration_table
+from evaluation.constants import ANALYSIS_CSV, limits_statement
+from evaluation.metrics import c_index, calibration_table, completed_mae
 from evaluation.narrative import custody_comparison, largest_gap_sentence, skipped_horizon_sentence
 from evaluation.privacy import published_keys
-from evaluation.provisional_table import assign_event
-from evaluation.report import build_report, render_html
+from evaluation.provisional_table import assign_event, build_analysis_table
+from evaluation.report import build_report, main as report_main, render_html, write_report
 from evaluation.summarize import describe_groups
 
 
@@ -223,3 +224,317 @@ def test_provisional_event_censors_pending_and_court_moves():
 def test_missing_columns_raise():
     with pytest.raises(ValueError):
         prepare_cohort(pd.DataFrame({"case_id": [1]}))
+
+
+def test_completion_after_analysis_date_is_censored_and_durations_capped():
+    expected_days = (pd.Timestamp("2024-12-31") - pd.Timestamp("2024-01-01")).days
+    frame = pd.DataFrame(
+        [
+            _row(
+                1,
+                "Detained",
+                "NYC",
+                "2024-01-01",
+                "2025-06-01",
+                event=1,
+                duration_days=517,
+                as_of="2026-08-31",
+            ),
+            _row(
+                2,
+                "Never Detained",
+                "NEW",
+                "2024-01-01",
+                None,
+                event=0,
+                duration_days=973,
+                as_of="2026-08-31",
+            ),
+            _row(
+                3,
+                "Detained",
+                "NYB",
+                "2024-01-01",
+                "2025-04-01",
+                event=0,
+                duration_days=456,
+                as_of="2026-08-31",
+            ),
+        ]
+    )
+    cohort = prepare_cohort(frame, as_of="2024-12-31")
+    assert list(cohort.frame["event"]) == [0, 0, 0]
+    assert list(cohort.frame["duration_days"]) == [expected_days, expected_days, expected_days]
+    assert (cohort.frame["duration_days"] <= cohort.frame["potential_followup_days"]).all()
+
+
+def test_duplicate_after_excluded_row_is_preserved_and_missing_filing_excluded():
+    bad_first = _row(777, "Detained", "NYC", "2024-06-01", "2024-01-01")
+    valid_second = _row(777, "Detained", "NYC", "2024-06-01", "2024-07-01")
+    missing_filing = {
+        "case_id": 2,
+        "proceeding_id": 778,
+        "court_code": "NYC",
+        "custody_status": "Detained",
+        "filing_date": None,
+        "completion_date": None,
+        "nationality": "Mexico",
+        "event": 0,
+        "duration_days": 10,
+    }
+    inf_duration = _row(779, "Detained", "NYC", "2024-06-01", None, duration_days=float("inf"))
+    cohort = prepare_cohort(
+        pd.DataFrame([bad_first, valid_second, missing_filing, inf_duration]),
+        as_of="2026-08-31",
+    )
+    assert cohort.analysis_rows == 1
+    assert cohort.excluded["completion_before_filing"] == 1
+    assert cohort.excluded["duplicate_proceeding_id"] == 0
+    assert cohort.excluded["missing_duration"] == 2
+    assert cohort.source_rows == cohort.analysis_rows + sum(cohort.excluded.values())
+
+
+def test_calibration_counts_censored_at_exact_horizon_as_still_open():
+    rows = []
+    for i in range(12):
+        rows.append(
+            _row(
+                i,
+                "Detained",
+                "NYC",
+                "2025-01-01",
+                "2025-07-01",
+                event=1,
+                duration_days=181,
+                as_of="2026-01-01",
+            )
+        )
+    for i in range(12, 30):
+        rows.append(
+            _row(
+                i,
+                "Detained",
+                "NYC",
+                "2025-01-01",
+                None,
+                event=0,
+                duration_days=365,
+                as_of="2026-01-01",
+            )
+        )
+    cohort = prepare_cohort(pd.DataFrame(rows), as_of="2026-01-01")
+    model = KaplanMeierBaseline(by=None, min_group_size=20).fit(cohort.frame)
+    table = calibration_table(model, cohort.frame, horizons=(365,), min_group_size=20)
+    assert table.iloc[0]["n_evaluable"] == 30
+    assert table.iloc[0]["predicted_still_open"] == pytest.approx(0.6)
+    assert table.iloc[0]["observed_still_open"] == pytest.approx(0.6)
+    assert table.iloc[0]["abs_gap"] == pytest.approx(0.0)
+
+
+def test_c_index_returns_none_when_no_comparable_pairs(tmp_path: Path):
+    rows = []
+    pid = 1
+    for filing in ("2024-06-01", "2025-06-01"):
+        for _ in range(25):
+            rows.append(_row(pid, "Never Detained", "NYC", filing, None, as_of="2026-08-31"))
+            pid += 1
+    csv_path = tmp_path / "all_censored.csv"
+    out_dir = tmp_path / "report"
+    pd.DataFrame(rows).to_csv(csv_path, index=False)
+
+    cohort = prepare_cohort(pd.read_csv(csv_path), as_of="2026-08-31")
+    assert c_index(cohort.frame, np.ones(len(cohort.frame))) is None
+
+    report_main(
+        [
+            "--csv",
+            str(csv_path),
+            "--out",
+            str(out_dir),
+            "--min-group-size",
+            "20",
+            "--as-of",
+            "2026-08-31",
+        ]
+    )
+    assert (out_dir / "report.html").exists()
+    assert (out_dir / "metrics.json").exists()
+
+
+def test_completed_mae_ignores_unreached_medians():
+    report = build_report(_pattern_frame(), cutoff="2025-01-01", min_group_size=20, as_of="2028-01-01")
+    metrics = report["baseline_metrics"].set_index("baseline")
+    assert pd.isna(metrics.loc["overall", "mae_completed_days"])
+    assert metrics.loc["overall", "n_completed_scored"] == 0
+    assert metrics.loc["custody_status", "mae_completed_days"] == pytest.approx(0.0)
+    assert metrics.loc["custody_status", "n_completed_scored"] == 40
+
+
+def test_nan_groups_in_summarize_metrics_and_baselines():
+    frame = pd.DataFrame(
+        {
+            "duration_days": [30] * 25 + [400] * 25,
+            "potential_followup_days": [500] * 50,
+            "event": [1] * 25 + [0] * 25,
+            "custody_status": [np.nan] * 25 + ["Never Detained"] * 25,
+        }
+    )
+    table, curves, omitted = describe_groups(frame, "custody_status", min_group_size=20)
+    assert omitted == 0
+    assert len(table) == 2
+    assert not curves.empty
+
+    model = KaplanMeierBaseline(by="custody_status", min_group_size=20).fit(frame)
+    cal = calibration_table(model, frame, horizons=(365,), min_group_size=20)
+    assert len(cal) == 2
+    assert completed_mae(frame, model.predict_median(frame)) == (pytest.approx(0.0), 25)
+
+
+def test_write_report_utf8_and_plotly_js_when_first_chart_missing(tmp_path: Path):
+    report = build_report(_pattern_frame(), cutoff="2025-01-01", min_group_size=20, as_of="2028-01-01")
+    write_report(report, tmp_path)
+    html_text = (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert "Plotly.newPlot" in html_text
+
+    sparse = dict(report)
+    sparse["custody_curves"] = report["custody_curves"].iloc[0:0].copy()
+    sparse["custody_table"] = report["custody_table"].iloc[0:0].copy()
+    sparse_html = render_html(sparse)
+    assert "No group was large enough to chart." in sparse_html
+    assert "PlotlyConfig" in sparse_html
+
+
+def test_provisional_event_respects_as_of_and_strips_codes():
+    frame = pd.DataFrame(
+        [
+            {"filing_date": "2024-01-01", "completion_date": "2024-03-01", "other_comp": " c "},
+            {"filing_date": "2024-01-01", "completion_date": "2025-06-01", "other_comp": None},
+        ]
+    )
+    assigned = assign_event(frame, pd.Timestamp("2024-12-31"))
+    assert list(assigned["event"]) == [0, 0]
+    assert assigned.loc[0, "duration_days"] == (pd.Timestamp("2024-03-01") - pd.Timestamp("2024-01-01")).days
+    assert assigned.loc[1, "duration_days"] == (pd.Timestamp("2024-12-31") - pd.Timestamp("2024-01-01")).days
+
+
+def test_streamlit_dashboard_renders_all_pages(tmp_path: Path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    import app.pages_impl as pages_impl
+
+    monkeypatch.setattr(pages_impl, "_repo_root", lambda: tmp_path)
+    pages_impl._cached_report.clear()
+
+    at_missing = AppTest.from_file("app/streamlit_app.py")
+    at_missing.run(timeout=30)
+    assert len(at_missing.exception) == 0
+    assert any("missing" in err.value.lower() for err in at_missing.error)
+
+    rows = []
+    pid = 1
+    for split, filing in (("train", "2023-06-01"), ("test", "2025-02-01")):
+        for _ in range(55):
+            rows.append(
+                _row(
+                    pid,
+                    "Detained",
+                    "NYC",
+                    filing,
+                    "2023-07-01" if split == "train" else "2025-03-01",
+                    nationality="Mexico",
+                    as_of="2026-08-31",
+                )
+            )
+            pid += 1
+            rows.append(
+                _row(
+                    pid,
+                    "Never Detained",
+                    "NEW",
+                    filing,
+                    None,
+                    nationality="Honduras",
+                    as_of="2026-08-31",
+                )
+            )
+            pid += 1
+    rows.append(
+        _row(pid, "Detained", "NYB", "2026-08-01", "2026-08-31", nationality="Rareland", as_of="2026-08-31")
+    )
+    pd.DataFrame(rows).to_csv(tmp_path / ANALYSIS_CSV, index=False)
+    pages_impl._cached_report.clear()
+
+    at = AppTest.from_file("app/streamlit_app.py")
+    at.run(timeout=30)
+    assert len(at.exception) == 0
+    assert at.title[0].value == "Time in Limbo"
+
+    for page_name, expected_title in (
+        ("page_groups", "Duration by group"),
+        ("page_nationality", "Nationality"),
+        ("page_baselines", "Baseline check on later filings"),
+    ):
+        runner = tmp_path / f"run_{page_name}.py"
+        runner.write_text(
+            f"from app.pages_impl import {page_name}\n{page_name}()\n",
+            encoding="utf-8",
+        )
+        page_test = AppTest.from_file(str(runner))
+        page_test.run(timeout=30)
+        assert len(page_test.exception) == 0
+        assert page_test.title[0].value == expected_title
+
+
+def test_build_analysis_table_deduplicates_lookups_and_filters_scope(tmp_path: Path):
+    import duckdb
+
+    db_path = tmp_path / "mock_eoir.duckdb"
+    out_csv = tmp_path / "wide_analysis.csv"
+    with duckdb.connect(str(db_path)) as con:
+        con.sql(
+            """
+            CREATE TABLE proceedings (
+                IDNPROCEEDING INTEGER,
+                IDNCASE INTEGER,
+                OSC_DATE DATE,
+                COMP_DATE DATE,
+                BASE_CITY_CODE VARCHAR,
+                CASE_TYPE VARCHAR,
+                CUSTODY VARCHAR,
+                NAT VARCHAR,
+                LANG VARCHAR,
+                DEC_CODE VARCHAR,
+                OTHER_COMP VARCHAR,
+                ABSENTIA VARCHAR
+            );
+            INSERT INTO proceedings VALUES
+                (1, 100, DATE '2024-01-10', DATE '2024-05-10', 'NYC', 'RMV', 'D', 'MX', 'SP', 'R', NULL, 'N'),
+                (2, 101, DATE '2024-02-01', DATE '2024-04-01', 'NYB', 'RMV', 'N', 'EC', 'SP', NULL, ' c ', 'N'),
+                (3, 102, DATE '2025-03-01', NULL, 'NYV', 'RMV', 'N', 'MX', 'SP', NULL, NULL, 'N'),
+                (4, 103, DATE '2020-05-01', DATE '2021-01-01', 'NYC', 'RMV', 'D', 'MX', 'SP', 'R', NULL, 'N'),
+                (5, 104, DATE '2024-02-01', NULL, 'LAX', 'RMV', 'D', 'MX', 'SP', NULL, NULL, 'N');
+            CREATE TABLE lu_custody_status (strCode VARCHAR, strDescription VARCHAR);
+            INSERT INTO lu_custody_status VALUES
+                ('D', 'Detained'),
+                ('D', 'Detained duplicate'),
+                ('N', 'Never Detained');
+            CREATE TABLE lu_nationality (NAT_CODE VARCHAR, NAT_NAME VARCHAR);
+            INSERT INTO lu_nationality VALUES ('MX', 'MEXICO'), ('EC', 'ECUADOR');
+            CREATE TABLE lu_language (strCode VARCHAR, strDescription VARCHAR);
+            INSERT INTO lu_language VALUES ('SP', 'SPANISH');
+            CREATE TABLE representatives (IDNCASE INTEGER, E_28_DATE DATE);
+            INSERT INTO representatives VALUES
+                (100, DATE '2024-01-15'),
+                (100, DATE '2024-02-01'),
+                (999, DATE '2024-01-01');
+            """
+        )
+
+    written = build_analysis_table(destination=out_csv, source=str(db_path))
+    table = pd.read_csv(written)
+    assert list(table["proceeding_id"].sort_values()) == [1, 2, 3]
+    indexed = table.set_index("proceeding_id")
+    assert indexed.loc[1, "event"] == 1
+    assert bool(indexed.loc[1, "has_attorney"]) is True
+    assert indexed.loc[2, "event"] == 0
+    assert indexed.loc[3, "event"] == 0
+    assert bool(indexed.loc[3, "has_attorney"]) is False

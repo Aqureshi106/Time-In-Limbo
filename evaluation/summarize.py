@@ -20,6 +20,8 @@ def chart_curves(table: pd.DataFrame, curves: pd.DataFrame, limit: int) -> pd.Da
 
 
 def group_label(by: str, key) -> str:
+    if pd.isna(key):
+        return "Missing"
     if by == "court_code":
         return COURT_LABELS.get(str(key), str(key))
     return str(key)
@@ -32,7 +34,7 @@ def describe_groups(frame: pd.DataFrame, by: str, min_group_size: int = DEFAULT_
     rows = []
     curves = []
     for key in keys:
-        group = frame.loc[frame[by] == key]
+        group = frame.loc[frame[by].isna()] if pd.isna(key) else frame.loc[frame[by] == key]
         model = fit_km(group)
         median = median_days(model)
         label = group_label(by, key)
@@ -59,6 +61,16 @@ def describe_groups(frame: pd.DataFrame, by: str, min_group_size: int = DEFAULT_
                 }
             )
         )
-    table = pd.DataFrame(rows)
+    columns = [
+        "group",
+        "label",
+        "n",
+        "n_completed",
+        "share_censored",
+        "median_days",
+        "median_reached",
+        *[f"still_open_at_{horizon}" for horizon in horizons],
+    ]
+    table = pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)
     curve = pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(columns=["group", "label", "day", "still_open"])
     return table, curve, omitted

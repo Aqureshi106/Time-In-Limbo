@@ -15,10 +15,11 @@ def custody_comparison(summary: pd.DataFrame) -> str | None:
     if summary.empty:
         return None
     indexed = summary.set_index("group")
-    if "Detained" not in indexed.index or "Never Detained" not in indexed.index:
+    by_lower = {str(key).strip().lower(): key for key in indexed.index}
+    if "detained" not in by_lower or "never detained" not in by_lower:
         return None
-    detained = indexed.loc["Detained"]
-    never = indexed.loc["Never Detained"]
+    detained = indexed.loc[by_lower["detained"]]
+    never = indexed.loc[by_lower["never detained"]]
     return (
         "The Kaplan-Meier median time to completion is "
         f"{_median_phrase(detained)} for detained proceedings and "

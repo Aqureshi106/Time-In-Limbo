@@ -19,28 +19,36 @@ def c_index(frame: pd.DataFrame, predicted_scores: np.ndarray) -> float | None:
 
     if len(frame) == 0:
         return None
-    score = concordance_index(
-        frame["duration_days"].to_numpy(),
-        np.asarray(predicted_scores, dtype=float),
-        frame["event"].to_numpy(),
-    )
+    scores = np.asarray(predicted_scores, dtype=float)
+    if np.isnan(scores).any():
+        return None
+    try:
+        score = concordance_index(
+            frame["duration_days"].to_numpy(),
+            scores,
+            frame["event"].to_numpy(),
+        )
+    except ZeroDivisionError:
+        return None
     if score is None or (isinstance(score, float) and np.isnan(score)):
         return None
     return float(score)
 
 
 def completed_mae(frame: pd.DataFrame, predicted_days: np.ndarray) -> tuple[float | None, int]:
-    """Absolute error in days, only where a completion was observed.
+    """Absolute error in days, only where a decision and finite median exist.
 
-    Pending proceedings are excluded, so this number tilts toward shorter cases.
+    Censored proceedings and strata whose median was not reached are excluded,
+    so this number tilts toward shorter cases.
     """
 
-    completed = frame["event"].to_numpy() == 1
-    n_completed = int(completed.sum())
-    if n_completed == 0:
+    predictions = np.asarray(predicted_days, dtype=float)
+    scorable = (frame["event"].to_numpy() == 1) & np.isfinite(predictions)
+    n_scored = int(scorable.sum())
+    if n_scored == 0:
         return None, 0
-    error = np.abs(frame.loc[completed, "duration_days"].to_numpy() - np.asarray(predicted_days)[completed])
-    return float(np.mean(error)), n_completed
+    error = np.abs(frame.loc[scorable, "duration_days"].to_numpy() - predictions[scorable])
+    return float(np.mean(error)), n_scored
 
 
 def horizons_within_followup(frame: pd.DataFrame, horizons) -> tuple[tuple[int, ...], tuple[int, ...]]:
@@ -70,7 +78,9 @@ def _calibration_row(model: KaplanMeierBaseline, group: pd.DataFrame, key, label
     if len(checked) < min_group_size:
         return None
     predicted = model.predict_still_open(checked, horizon)
-    observed_flag = (checked["duration_days"].to_numpy() > horizon).astype(float)
+    observed_flag = (
+        (checked["duration_days"].to_numpy() > horizon) | (checked["event"].to_numpy() == 0)
+    ).astype(float)
     observed = float(observed_flag.mean())
     predicted_mean = float(predicted.mean())
     return {
@@ -97,7 +107,8 @@ def calibration_table(
     """Compare predicted and observed shares still open.
 
     A proceeding counts only when it was filed early enough to be followed
-    for the full horizon. This is not an inverse-probability-weighted score.
+    for the full horizon and was not censored before that horizon. This is
+    not an inverse-probability-weighted score.
     """
 
     horizons, _skipped = horizons_within_followup(frame, horizons)
@@ -108,8 +119,9 @@ def calibration_table(
         keys, _omitted = published_keys(frame, model.by, min_group_size)
         groups = []
         for key in keys:
-            label = label_for(model.by, key) if label_for else str(key)
-            groups.append((key, label, frame.loc[frame[model.by] == key]))
+            label = label_for(model.by, key) if label_for else ("Missing" if pd.isna(key) else str(key))
+            subset = frame.loc[frame[model.by].isna()] if pd.isna(key) else frame.loc[frame[model.by] == key]
+            groups.append((key, label, subset))
     for key, label, group in groups:
         for horizon in horizons:
             row = _calibration_row(model, group, key, label, int(horizon), min_group_size)

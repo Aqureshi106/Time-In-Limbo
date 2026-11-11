@@ -122,7 +122,7 @@ def build_report(
 def _records(frame: pd.DataFrame) -> list:
     if frame.empty:
         return []
-    exported = frame.replace({float("inf"): None}).copy()
+    exported = frame.replace([float("inf"), float("-inf")], None).copy()
     for column in exported.columns:
         if pd.api.types.is_datetime64_any_dtype(exported[column]):
             exported[column] = exported[column].dt.strftime("%Y-%m-%d")
@@ -160,8 +160,16 @@ def metrics_payload(report: dict) -> dict:
 
 
 def _display_table(table: pd.DataFrame) -> pd.DataFrame:
+    columns = [
+        "Group",
+        "Proceedings",
+        "Decided",
+        "Still open at 365 days",
+        "Still open at 730 days",
+        "Median days to completion",
+    ]
     if table.empty:
-        return table
+        return pd.DataFrame(columns=columns)
     show = pd.DataFrame(
         {
             "Group": table["label"],
@@ -176,6 +184,12 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
         }
     )
     return show
+
+
+def _table_html(table: pd.DataFrame) -> str:
+    if table.empty:
+        return ""
+    return table.to_html(index=False, escape=True, border=0)
 
 
 def _metrics_display(table: pd.DataFrame) -> pd.DataFrame:
@@ -219,6 +233,8 @@ def render_html(report: dict) -> str:
 
     def take_figure(figure) -> str:
         nonlocal include_js
+        if figure is None:
+            return _figure_html(None, False)
         block = _figure_html(figure, include_js)
         include_js = False
         return block
@@ -256,10 +272,10 @@ def render_html(report: dict) -> str:
         group_notes
         + omission
         + take_figure(km_figure(report["custody_curves"], "Share still open, by custody status"))
-        + _display_table(report["custody_table"]).to_html(index=False, escape=True, border=0)
+        + _table_html(_display_table(report["custody_table"]))
         + take_figure(still_open_bars(report["custody_table"]))
         + take_figure(km_figure(report["court_curves"], "Share still open, by court"))
-        + _display_table(report["court_table"]).to_html(index=False, escape=True, border=0)
+        + _table_html(_display_table(report["court_table"]))
     )
     omitted = report["nationality_omitted"]
     if omitted == 0:
@@ -272,7 +288,7 @@ def render_html(report: dict) -> str:
         )
     nationality_body = (
         "<p>Nationality is shown as a group description. It is not an input to the baselines. "
-        f"The chart shows the {NATIONALITY_CHART_LIMIT} largest groups that clear the size floor. "
+        f"The chart shows up to the {NATIONALITY_CHART_LIMIT} largest groups that clear the size floor. "
         "The table lists every group that clears it. "
         f"{html.escape(omitted_text)} "
         "The size floor is not yet confirmed with the TA.</p>"
@@ -282,15 +298,16 @@ def render_html(report: dict) -> str:
                 "Share still open, largest nationality groups",
             )
         )
-        + _display_table(report["nationality_table"]).to_html(index=False, escape=True, border=0)
+        + _table_html(_display_table(report["nationality_table"]))
     )
     metric_note = (
         "<p>The C-index asks, among pairs where the data show who finished first, how often the "
         "baseline gave the longer time to the proceeding that lasted longer. A value of 0.5 is no "
-        "better than giving every proceeding the same time. The absolute error uses only proceedings "
-        "that already completed in the later cohort, so it tilts toward shorter cases and is not the "
-        "primary check. Calibration compares the share still open at a horizon. A proceeding is included "
-        "only when it was filed early enough to be followed for that entire horizon.</p>"
+        "better than giving every proceeding the same time. The absolute error uses only decided "
+        "proceedings in the later cohort whose baseline group reached a finite median, so it tilts "
+        "toward shorter cases and is not the primary check. Calibration compares the share still open "
+        "at a horizon. A proceeding is included only when it was filed early enough to be followed for "
+        "that entire horizon and was not censored before it.</p>"
     )
     baseline_notes = "".join(
         f"<p>{html.escape(note)}</p>"
@@ -330,8 +347,10 @@ def render_html(report: dict) -> str:
 
 def write_report(report: dict, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "metrics.json").write_text(json.dumps(metrics_payload(report), indent=2))
-    (out_dir / "report.html").write_text(render_html(report))
+    (out_dir / "metrics.json").write_text(
+        json.dumps(metrics_payload(report), indent=2), encoding="utf-8"
+    )
+    (out_dir / "report.html").write_text(render_html(report), encoding="utf-8")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -349,7 +368,7 @@ def main(argv: list[str] | None = None) -> None:
             f"Missing {csv_path}. From the repo root, run: python3 -m evaluation.provisional_table"
         )
     report = build_report(
-        pd.read_csv(csv_path),
+        pd.read_csv(csv_path, low_memory=False),
         cutoff=args.cutoff,
         min_group_size=args.min_group_size,
         as_of=args.as_of,
@@ -362,7 +381,8 @@ def main(argv: list[str] | None = None) -> None:
         f"Earlier filings: {report['train_rows']:,}. Later filings: {report['test_rows']:,}."
     )
     for name, row in metrics.iterrows():
-        print(f"{name} C-index: {row['c_index']:.3f}")
+        c_text = "n/a" if pd.isna(row["c_index"]) else f"{row['c_index']:.3f}"
+        print(f"{name} C-index: {c_text}")
     print(f"Wrote {args.out}/report.html and {args.out}/metrics.json")
 
 

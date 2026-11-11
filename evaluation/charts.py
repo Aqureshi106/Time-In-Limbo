@@ -33,8 +33,9 @@ def km_figure(curves: pd.DataFrame, title: str) -> go.Figure | None:
                 x=group["day"],
                 y=group["still_open"],
                 mode="lines",
+                line=dict(shape="hv"),
                 name=str(label),
-                hovertemplate="%{x} days<br>%{y:.1%} still open<extra>" + str(label) + "</extra>",
+                hovertemplate="%{x} days<br>%{y:.1%} still open<extra>%{fullData.name}</extra>",
             )
         )
     fig.update_xaxes(title_text="Days since filing")

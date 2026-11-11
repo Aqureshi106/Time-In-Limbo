@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st
 
-from pages_impl import page_baselines, page_cohort, page_groups, page_nationality
+from app.pages_impl import page_baselines, page_cohort, page_groups, page_nationality
 
 st.set_page_config(page_title="Time in Limbo", layout="wide")
 

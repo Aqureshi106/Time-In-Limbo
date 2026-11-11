@@ -33,8 +33,8 @@ def median_days(model: KaplanMeierFitter) -> float:
 class KaplanMeierBaseline:
     """Predict a group's curve from earlier filings.
 
-    A stratum is fit only when the training group is large enough and has at
-    least one completion. Everyone else gets the overall training curve.
+    A stratum is fit only when the training group has at least `min_group_size`
+    proceedings. Smaller or unseen groups get the overall training curve.
     """
 
     def __init__(self, by: str | None, min_group_size: int = DEFAULT_MIN_GROUP_SIZE):
@@ -42,41 +42,51 @@ class KaplanMeierBaseline:
         self.min_group_size = min_group_size
         self.overall: KaplanMeierFitter | None = None
         self.models: dict = {}
+        self.na_model: KaplanMeierFitter | None = None
 
     def fit(self, frame: pd.DataFrame) -> "KaplanMeierBaseline":
         if frame.empty:
             raise ValueError("Cannot fit a baseline on an empty training cohort.")
         self.overall = fit_km(frame)
         self.models = {}
+        self.na_model = None
         if self.by is None:
             return self
         for key, group in frame.groupby(self.by, dropna=False):
             if len(group) < self.min_group_size:
                 continue
-            self.models[key] = fit_km(group)
+            if pd.isna(key):
+                self.na_model = fit_km(group)
+            else:
+                self.models[key] = fit_km(group)
         return self
 
     def _fallback_median(self) -> float:
-        value = median_days(self.overall)
-        if np.isinf(value):
-            return float(np.max(self.overall.durations) + 1)
-        return value
+        return median_days(self.overall)
 
     def predict_median(self, frame: pd.DataFrame) -> np.ndarray:
-        """Longer values mean the baseline expects the proceeding to last longer."""
+        """Longer values mean the baseline expects the proceeding to last longer.
 
-        if self.by is None or not self.models:
-            return np.full(len(frame), self._fallback_median())
-        medians = {}
-        for key, model in self.models.items():
-            value = median_days(model)
-            medians[key] = float(np.max(self.overall.durations) + 1) if np.isinf(value) else value
-        predicted = frame[self.by].map(medians)
-        return predicted.fillna(self._fallback_median()).to_numpy(dtype=float)
+        Returns `np.inf` for strata whose Kaplan-Meier curve did not reach 50%.
+        """
+
+        fallback = self._fallback_median()
+        if self.by is None or (not self.models and self.na_model is None):
+            return np.full(len(frame), fallback, dtype=float)
+        medians = {key: median_days(model) for key, model in self.models.items()}
+        series = frame[self.by]
+        predicted = series.map(medians).astype(float)
+        if self.na_model is not None:
+            predicted = predicted.where(~series.isna(), median_days(self.na_model))
+        return np.where(predicted.isna(), fallback, predicted.to_numpy(dtype=float))
 
     def predict_still_open(self, frame: pd.DataFrame, horizon: float) -> np.ndarray:
-        if self.by is None or not self.models:
-            return np.full(len(frame), survival_at(self.overall, horizon))
+        fallback = survival_at(self.overall, horizon)
+        if self.by is None or (not self.models and self.na_model is None):
+            return np.full(len(frame), fallback, dtype=float)
         rates = {key: survival_at(model, horizon) for key, model in self.models.items()}
-        predicted = frame[self.by].map(rates)
-        return predicted.fillna(survival_at(self.overall, horizon)).to_numpy(dtype=float)
+        series = frame[self.by]
+        predicted = series.map(rates).astype(float)
+        if self.na_model is not None:
+            predicted = predicted.where(~series.isna(), survival_at(self.na_model, horizon))
+        return np.where(predicted.isna(), fallback, predicted.to_numpy(dtype=float))

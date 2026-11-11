@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from pathlib import Path
 
 import pandas as pd
@@ -25,7 +26,7 @@ def render_limits() -> None:
         (
             "<div style='border-left:4px solid #1f4e79;background:#eef3f8;"
             "padding:0.75rem 1rem;margin:0 0 1rem 0;line-height:1.45'>"
-            f"{limits_statement()}</div>"
+            f"{html.escape(limits_statement())}</div>"
         ),
         unsafe_allow_html=True,
     )
@@ -39,10 +40,10 @@ def _repo_root() -> Path:
     return Path(__file__).resolve().parents[1]
 
 
-@st.cache_data(show_spinner="Building the group-level summary…")
+@st.cache_data(max_entries=4, show_spinner="Building the group-level summary…")
 def _cached_report(csv_name: str, mtime_ns: int) -> dict:
     del mtime_ns
-    frame = pd.read_csv(_repo_root() / csv_name)
+    frame = pd.read_csv(_repo_root() / csv_name, low_memory=False)
     return build_report(frame, cutoff=DEFAULT_CUTOFF, min_group_size=DEFAULT_MIN_GROUP_SIZE)
 
 
@@ -66,17 +67,22 @@ def load_report() -> dict | None:
         f"Groups under {DEFAULT_MIN_GROUP_SIZE} proceedings are omitted. "
         "That floor is not yet confirmed with the TA."
     )
-    return _cached_report(path.name, path.stat().st_mtime_ns)
+    try:
+        return _cached_report(path.name, path.stat().st_mtime_ns)
+    except ValueError as exc:
+        st.error(f"Could not load `{path.name}`: {exc}")
+        return None
 
 
 def _require_report() -> dict | None:
     render_limits()
     report = load_report()
     if report is None:
-        st.error(
-            "The wide analysis table is missing. From the repo root, run "
-            "`python3 -m evaluation.provisional_table`, then reload this app."
-        )
+        if not any((_repo_root() / name).exists() for name in DATASET_PATHS.values()):
+            st.error(
+                "The wide analysis table is missing. From the repo root, run "
+                "`python3 -m evaluation.provisional_table`, then reload this app."
+            )
         render_footer()
         return None
     return report
@@ -129,7 +135,7 @@ def page_groups() -> None:
     if report is None:
         return
     st.title("Duration by group")
-    note = next((item for item in report["notes"] if "365 days" in item and "detained" in item), None)
+    note = next((item for item in report["notes"] if item.startswith("The Kaplan-Meier")), None)
     if note:
         st.markdown(note)
     st.markdown(
@@ -138,14 +144,16 @@ def page_groups() -> None:
     custody_curve = km_figure(report["custody_curves"], "Share still open, by custody status")
     if custody_curve is not None:
         st.plotly_chart(custody_curve)
-    st.dataframe(_display_table(report["custody_table"]), hide_index=True, width="stretch")
+    if not report["custody_table"].empty:
+        st.dataframe(_display_table(report["custody_table"]), hide_index=True, width="stretch")
     custody_bars = still_open_bars(report["custody_table"])
     if custody_bars is not None:
         st.plotly_chart(custody_bars)
     court_curve = km_figure(report["court_curves"], "Share still open, by court")
     if court_curve is not None:
         st.plotly_chart(court_curve)
-    st.dataframe(_display_table(report["court_table"]), hide_index=True, width="stretch")
+    if not report["court_table"].empty:
+        st.dataframe(_display_table(report["court_table"]), hide_index=True, width="stretch")
     render_footer()
 
 
@@ -173,10 +181,17 @@ proceedings are omitted, and that floor is not yet confirmed with the TA.
     curves = chart_curves(
         report["nationality_table"], report["nationality_curves"], NATIONALITY_CHART_LIMIT
     )
-    figure = km_figure(curves, f"Share still open, {NATIONALITY_CHART_LIMIT} largest nationality groups")
+    n_published = len(report["nationality_table"])
+    chart_title = (
+        f"Share still open, {NATIONALITY_CHART_LIMIT} largest nationality groups"
+        if n_published > NATIONALITY_CHART_LIMIT
+        else "Share still open, by nationality"
+    )
+    figure = km_figure(curves, chart_title)
     if figure is not None:
         st.plotly_chart(figure)
-    st.dataframe(_display_table(report["nationality_table"]), hide_index=True, width="stretch")
+    if not report["nationality_table"].empty:
+        st.dataframe(_display_table(report["nationality_table"]), hide_index=True, width="stretch")
     render_footer()
 
 
@@ -191,13 +206,13 @@ The overall curve gives every later proceeding the same expected duration, so it
 sit near 0.5. The custody and court curves are the baselines a later model has to beat. A higher
 C-index means the baseline more often gave the longer time to the proceeding that lasted longer.
 
-Absolute error uses only proceedings that already completed in the later cohort. Pending
-proceedings are left out of that average, so it tilts toward shorter cases. It is reported so
-that bias stays visible. It is not the primary check.
+Absolute error uses only decided proceedings in the later cohort whose baseline group reached a
+finite median. Censored proceedings and unreached medians are left out of that average, so it
+tilts toward shorter cases. It is reported so that bias stays visible. It is not the primary check.
 
 Calibration asks whether the share still open, learned from earlier filings, matches the later
 filings. A proceeding is included only when it was filed early enough to be followed for the
-full horizon.
+full horizon and was not censored before it.
         """
     )
     for note in report["notes"]:
