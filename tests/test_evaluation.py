@@ -11,11 +11,32 @@ from evaluation.constants import limits_statement
 from evaluation.metrics import c_index, calibration_table
 from evaluation.narrative import custody_comparison, largest_gap_sentence, skipped_horizon_sentence
 from evaluation.privacy import published_keys
+from evaluation.provisional_table import assign_event
 from evaluation.report import build_report, render_html
 from evaluation.summarize import describe_groups
 
 
-def _row(proceeding_id, custody, court, filing, completion, case_id=1):
+def _row(
+    proceeding_id,
+    custody,
+    court,
+    filing,
+    completion,
+    case_id=1,
+    nationality="Mexico",
+    event=None,
+    duration_days=None,
+    as_of="2028-01-01",
+):
+    filing_ts = pd.Timestamp(filing)
+    completion_ts = pd.NaT if completion is None else pd.Timestamp(completion)
+    as_of_ts = pd.Timestamp(as_of)
+    if event is None:
+        decided = pd.notna(completion_ts) and filing_ts <= completion_ts <= as_of_ts
+        event = int(decided)
+    if duration_days is None:
+        end = completion_ts if event == 1 else as_of_ts
+        duration_days = int((end - filing_ts).days)
     return {
         "case_id": case_id,
         "proceeding_id": proceeding_id,
@@ -23,6 +44,9 @@ def _row(proceeding_id, custody, court, filing, completion, case_id=1):
         "custody_status": custody,
         "filing_date": filing,
         "completion_date": completion,
+        "nationality": nationality,
+        "event": event,
+        "duration_days": duration_days,
     }
 
 
@@ -38,7 +62,17 @@ def _pattern_frame():
             rows.append(_row(proceeding_id, "Never Detained", "NEW", filing, None))
             proceeding_id += 1
         for _ in range(5):
-            rows.append(_row(proceeding_id, "Rare status", "NYC", filing, None, case_id=424242))
+            rows.append(
+                _row(
+                    proceeding_id,
+                    "Rare status",
+                    "NYC",
+                    filing,
+                    None,
+                    case_id=424242,
+                    nationality="Rareland",
+                )
+            )
             proceeding_id += 1
     rows.append(_row(proceeding_id, "Detained", "NYC", "2022-01-01", "2021-01-01"))
     rows.append(_row(proceeding_id + 1, "Detained", "NYC", "2029-01-01", None))
@@ -61,11 +95,25 @@ def test_prepare_cohort_censors_pending_and_drops_bad_rows():
     assert detained["duration_days"].median() < never["duration_days"].median()
 
 
-def test_completion_after_analysis_date_is_censored():
-    frame = pd.DataFrame([_row(1, "Detained", "NYC", "2024-01-01", "2025-06-01")])
-    cohort = prepare_cohort(frame, as_of="2024-12-31")
+def test_builder_keeps_the_table_event_for_a_transfer():
+    frame = pd.DataFrame(
+        [
+            _row(
+                1,
+                "Detained",
+                "NYB",
+                "2024-01-01",
+                "2024-04-01",
+                event=0,
+                duration_days=91,
+                nationality="Mexico",
+            )
+        ]
+    )
+    cohort = prepare_cohort(frame, as_of="2026-08-31")
     assert cohort.frame.loc[0, "event"] == 0
-    assert cohort.frame.loc[0, "duration_days"] == (pd.Timestamp("2024-12-31") - pd.Timestamp("2024-01-01")).days
+    assert cohort.frame.loc[0, "duration_days"] == 91
+    assert "case_id" not in cohort.frame.columns
 
 
 def test_time_split_puts_cutoff_day_in_the_later_cohort():
@@ -108,9 +156,10 @@ def test_stratified_baseline_beats_a_constant_on_separated_groups():
 def test_report_html_repeats_limits_and_hides_ids():
     report = build_report(_pattern_frame(), cutoff="2025-01-01", min_group_size=20, as_of="2028-01-01")
     page = render_html(report)
-    assert page.count(limits_statement(20)) >= 3
+    assert page.count(limits_statement(20)) >= 4
     assert "424242" not in page
     assert "Rare status" not in page
+    assert "Rareland" not in page
     assert custody_comparison(report["custody_table"]) in page
     gap = largest_gap_sentence(report["calibration"])
     assert gap is not None
@@ -137,6 +186,38 @@ def test_horizon_check_ignores_filings_that_cannot_reach_it():
     note = skipped_horizon_sentence((730,), "2026-08-31", "2025-01-01")
     assert "730" in note
     assert "2026-08-31" in note
+
+
+def test_early_transfer_is_not_counted_as_resolved_at_the_horizon():
+    decided = [
+        _row(i, "Detained", "NYC", "2024-01-01", "2024-02-01", event=1, duration_days=31, as_of="2026-08-31")
+        for i in range(30)
+    ]
+    moved = [
+        _row(i, "Detained", "NYC", "2024-01-01", "2024-01-21", event=0, duration_days=20, as_of="2026-08-31")
+        for i in range(30, 60)
+    ]
+    cohort = prepare_cohort(pd.DataFrame(decided + moved), as_of="2026-08-31")
+    model = KaplanMeierBaseline(by=None, min_group_size=20).fit(cohort.frame)
+    table = calibration_table(model, cohort.frame, horizons=(365,), min_group_size=20)
+    assert table.iloc[0]["n_evaluable"] == 30
+    assert table.iloc[0]["observed_still_open"] == pytest.approx(0.0)
+
+
+def test_provisional_event_censors_pending_and_court_moves():
+    frame = pd.DataFrame(
+        [
+            {"filing_date": "2024-01-01", "completion_date": None, "other_comp": None},
+            {"filing_date": "2024-01-01", "completion_date": "2024-03-01", "other_comp": "C"},
+            {"filing_date": "2024-01-01", "completion_date": "2024-03-01", "other_comp": "T"},
+            {"filing_date": "2024-01-01", "completion_date": "2024-03-01", "other_comp": None},
+            {"filing_date": "2024-01-01", "completion_date": "2024-03-01", "other_comp": "A"},
+        ]
+    )
+    assigned = assign_event(frame, pd.Timestamp("2026-08-31"))
+    assert list(assigned["event"]) == [0, 0, 0, 1, 1]
+    assert assigned.loc[0, "duration_days"] == (pd.Timestamp("2026-08-31") - pd.Timestamp("2024-01-01")).days
+    assert assigned.loc[3, "duration_days"] == (pd.Timestamp("2024-03-01") - pd.Timestamp("2024-01-01")).days
 
 
 def test_missing_columns_raise():

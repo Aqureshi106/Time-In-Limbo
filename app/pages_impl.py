@@ -8,9 +8,16 @@ import pandas as pd
 import streamlit as st
 
 from evaluation.charts import calibration_figure, km_figure, still_open_bars
-from evaluation.constants import DATASET_PATHS, DEFAULT_CUTOFF, DEFAULT_MIN_GROUP_SIZE, limits_statement
+from evaluation.constants import (
+    DATASET_PATHS,
+    DEFAULT_CUTOFF,
+    DEFAULT_MIN_GROUP_SIZE,
+    NATIONALITY_CHART_LIMIT,
+    limits_statement,
+)
 from evaluation.narrative import omission_sentence
 from evaluation.report import _display_table, _metrics_display, build_report
+from evaluation.summarize import chart_curves
 
 
 def render_limits() -> None:
@@ -57,7 +64,7 @@ def load_report() -> dict | None:
     path = _repo_root() / available[label]
     st.sidebar.caption(
         f"Groups under {DEFAULT_MIN_GROUP_SIZE} proceedings are omitted. "
-        "That floor is fixed in this app."
+        "That floor is not yet confirmed with the TA."
     )
     return _cached_report(path.name, path.stat().st_mtime_ns)
 
@@ -66,7 +73,10 @@ def _require_report() -> dict | None:
     render_limits()
     report = load_report()
     if report is None:
-        st.error("Run `python3 data/pipeline.py` from the repo root, then reload this app.")
+        st.error(
+            "The wide analysis table is missing. From the repo root, run "
+            "`python3 -m evaluation.provisional_table`, then reload this app."
+        )
         render_footer()
         return None
     return report
@@ -81,31 +91,35 @@ def page_cohort() -> None:
     excluded = report["excluded"]
     st.markdown(
         f"""
-A row is one removal proceeding (`RMV`) from the team extract. The clock starts on the filing date
-(`OSC_DATE`). If the proceeding has a completion date on or before the analysis date, that gap is
-the duration and the proceeding counts as completed. If it is still open, the duration runs to the
-analysis date and the proceeding stays in the data as censored.
+A row is one removal proceeding. `event` and `duration_days` come from the shared analysis table.
+`event` = 1 means the proceeding was decided. `event` = 0 means it is censored: still pending, or
+closed only because it changed venue or transferred. This page does not re-decide that rule.
+
+The scope is the wide set: 26 Federal Plaza, Broadway, Varick, and Newark. Narrow would drop
+Broadway and Varick, two of the three Manhattan courts.
 
 The analysis date for this file is **{report['as_of']}**. Filings on or after **{report['cutoff']}**
 are held out. Baselines are fit only on earlier filings and checked only on later ones.
         """
     )
+    censored = report["analysis_rows"] - report["train_completed"] - report["test_completed"]
     left, right = st.columns(2)
     left.metric("Proceedings analyzed", f"{report['analysis_rows']:,}")
-    right.metric("Still open", f"{report['analysis_rows'] - report['train_completed'] - report['test_completed']:,}")
+    right.metric("Censored", f"{censored:,}")
     st.markdown(
         f"""
-- Rows in the extract: **{report['source_rows']:,}**
+- Rows in the table: **{report['source_rows']:,}**
 - Dropped because completion was before filing: **{excluded['completion_before_filing']:,}**
 - Dropped because filing was after the analysis date: **{excluded['filed_after_as_of']:,}**
 - Dropped as duplicate proceeding ids: **{excluded['duplicate_proceeding_id']:,}**
-- Earlier filings, used to fit the baselines: **{report['train_rows']:,}**, of which **{report['train_completed']:,}** completed
-- Later filings, used to check the baselines: **{report['test_rows']:,}**, of which **{report['test_completed']:,}** completed
+- Dropped for an invalid event or duration: **{excluded['invalid_event'] + excluded['missing_duration'] + excluded['negative_duration']:,}**
+- Earlier filings, used to fit the baselines: **{report['train_rows']:,}**, of which **{report['train_completed']:,}** were decided
+- Later filings, used to check the baselines: **{report['test_rows']:,}**, of which **{report['test_completed']:,}** were decided
         """
     )
     st.markdown(
-        "The next pages show court and custody groups, then whether those earlier patterns "
-        "still describe the later filings. Nothing here scores a person."
+        "The next pages show court, custody, and nationality groups. Nationality is not a baseline input. "
+        "Nothing here scores a person."
     )
     render_footer()
 
@@ -132,6 +146,37 @@ def page_groups() -> None:
     if court_curve is not None:
         st.plotly_chart(court_curve)
     st.dataframe(_display_table(report["court_table"]), hide_index=True, width="stretch")
+    render_footer()
+
+
+def page_nationality() -> None:
+    report = _require_report()
+    if report is None:
+        return
+    st.title("Nationality")
+    st.markdown(
+        f"""
+This is a group description of how long proceedings stay open, by nationality. It is not a model
+input, and it is not a claim about any person or country. Groups under {report['min_group_size']}
+proceedings are omitted, and that floor is not yet confirmed with the TA.
+        """
+    )
+    omitted = report["nationality_omitted"]
+    if omitted == 0:
+        st.markdown("No nationality group was omitted.")
+    elif omitted == 1:
+        st.markdown("1 nationality group was omitted. Its name and size are not shown.")
+    else:
+        st.markdown(
+            f"{omitted} nationality groups were omitted. Their names and sizes are not shown."
+        )
+    curves = chart_curves(
+        report["nationality_table"], report["nationality_curves"], NATIONALITY_CHART_LIMIT
+    )
+    figure = km_figure(curves, f"Share still open, {NATIONALITY_CHART_LIMIT} largest nationality groups")
+    if figure is not None:
+        st.plotly_chart(figure)
+    st.dataframe(_display_table(report["nationality_table"]), hide_index=True, width="stretch")
     render_footer()
 
 

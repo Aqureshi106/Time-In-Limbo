@@ -13,9 +13,11 @@ from evaluation.baselines import KaplanMeierBaseline
 from evaluation.charts import calibration_figure, km_figure, still_open_bars
 from evaluation.cohort import prepare_cohort, time_split
 from evaluation.constants import (
+    ANALYSIS_CSV,
     DEFAULT_CUTOFF,
     DEFAULT_MIN_GROUP_SIZE,
     HORIZONS,
+    NATIONALITY_CHART_LIMIT,
     limits_statement,
 )
 from evaluation.metrics import c_index, calibration_table, completed_mae, horizons_within_followup
@@ -25,7 +27,7 @@ from evaluation.narrative import (
     omission_sentence,
     skipped_horizon_sentence,
 )
-from evaluation.summarize import describe_groups, group_label
+from evaluation.summarize import chart_curves, describe_groups, group_label
 
 BASELINE_NAMES = (
     (None, "overall"),
@@ -45,6 +47,9 @@ def build_report(
     court_table, court_curves, court_omitted = describe_groups(cohort.frame, "court_code", min_group_size)
     custody_table, custody_curves, custody_omitted = describe_groups(
         cohort.frame, "custody_status", min_group_size
+    )
+    nationality_table, nationality_curves, nationality_omitted = describe_groups(
+        cohort.frame, "nationality", min_group_size
     )
 
     metric_rows = []
@@ -104,6 +109,9 @@ def build_report(
         "custody_curves": custody_curves,
         "court_omitted": court_omitted,
         "custody_omitted": custody_omitted,
+        "nationality_table": nationality_table,
+        "nationality_curves": nationality_curves,
+        "nationality_omitted": nationality_omitted,
         "baseline_metrics": pd.DataFrame(metric_rows),
         "calibration": calibration,
         "skipped_horizons": list(skipped),
@@ -138,12 +146,14 @@ def metrics_payload(report: dict) -> dict:
             "test_completed",
             "court_omitted",
             "custody_omitted",
+            "nationality_omitted",
             "skipped_horizons",
             "notes",
         )
     }
     payload["court_table"] = _records(report["court_table"])
     payload["custody_table"] = _records(report["custody_table"])
+    payload["nationality_table"] = _records(report["nationality_table"])
     payload["baseline_metrics"] = _records(report["baseline_metrics"])
     payload["calibration"] = _records(report["calibration"])
     return payload
@@ -156,7 +166,7 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
         {
             "Group": table["label"],
             "Proceedings": table["n"].map(lambda value: f"{int(value):,}"),
-            "Completed": table["n_completed"].map(lambda value: f"{int(value):,}"),
+            "Decided": table["n_completed"].map(lambda value: f"{int(value):,}"),
             "Still open at 365 days": table["still_open_at_365"].map(lambda value: f"{value:.0%}"),
             "Still open at 730 days": table["still_open_at_730"].map(lambda value: f"{value:.0%}"),
             "Median days to completion": [
@@ -215,18 +225,21 @@ def render_html(report: dict) -> str:
 
     excluded = report["excluded"]
     cohort_body = (
-        "<p>A row is one removal proceeding. The clock starts on the filing date. "
-        f"The analysis date is {html.escape(report['as_of'])}, the latest completion date in this file "
-        "unless a date was passed in. Proceedings still open on that date are censored, not dropped. "
-        f"Filings on or after {html.escape(report['cutoff'])} are the later cohort used to check baselines.</p>"
+        "<p>A row is one removal proceeding. event and duration_days come from the analysis table. "
+        "event = 1 means the proceeding was decided. event = 0 means it is censored: still pending, "
+        "or closed only because it changed venue or transferred. "
+        f"The analysis date is {html.escape(report['as_of'])}. "
+        f"Filings on or after {html.escape(report['cutoff'])} are the later cohort used to check baselines. "
+        "The court scope is the wide set: 26 Federal Plaza, Broadway, Varick, and Newark.</p>"
         "<ul>"
-        f"<li>Rows in the extract: {report['source_rows']:,}</li>"
+        f"<li>Rows in the table: {report['source_rows']:,}</li>"
         f"<li>Rows in the analysis: {report['analysis_rows']:,}</li>"
-        f"<li>Earlier filings: {report['train_rows']:,} ({report['train_completed']:,} completed)</li>"
-        f"<li>Later filings: {report['test_rows']:,} ({report['test_completed']:,} completed)</li>"
+        f"<li>Earlier filings: {report['train_rows']:,} ({report['train_completed']:,} decided)</li>"
+        f"<li>Later filings: {report['test_rows']:,} ({report['test_completed']:,} decided)</li>"
         f"<li>Dropped because completion was before filing: {excluded['completion_before_filing']:,}</li>"
         f"<li>Dropped because filing was after the analysis date: {excluded['filed_after_as_of']:,}</li>"
         f"<li>Dropped as duplicate proceeding ids: {excluded['duplicate_proceeding_id']:,}</li>"
+        f"<li>Dropped for an invalid event or duration: {excluded['invalid_event'] + excluded['missing_duration'] + excluded['negative_duration']:,}</li>"
         "</ul>"
     )
     group_notes = "".join(
@@ -247,6 +260,29 @@ def render_html(report: dict) -> str:
         + take_figure(still_open_bars(report["custody_table"]))
         + take_figure(km_figure(report["court_curves"], "Share still open, by court"))
         + _display_table(report["court_table"]).to_html(index=False, escape=True, border=0)
+    )
+    omitted = report["nationality_omitted"]
+    if omitted == 0:
+        omitted_text = "No nationality group was omitted."
+    elif omitted == 1:
+        omitted_text = "1 nationality group was omitted. Its name and size are not shown."
+    else:
+        omitted_text = (
+            f"{omitted} nationality groups were omitted. Their names and sizes are not shown."
+        )
+    nationality_body = (
+        "<p>Nationality is shown as a group description. It is not an input to the baselines. "
+        f"The chart shows the {NATIONALITY_CHART_LIMIT} largest groups that clear the size floor. "
+        "The table lists every group that clears it. "
+        f"{html.escape(omitted_text)} "
+        "The size floor is not yet confirmed with the TA.</p>"
+        + take_figure(
+            km_figure(
+                chart_curves(report["nationality_table"], report["nationality_curves"], NATIONALITY_CHART_LIMIT),
+                "Share still open, largest nationality groups",
+            )
+        )
+        + _display_table(report["nationality_table"]).to_html(index=False, escape=True, border=0)
     )
     metric_note = (
         "<p>The C-index asks, among pairs where the data show who finished first, how often the "
@@ -286,6 +322,7 @@ def render_html(report: dict) -> str:
         "<p>Group-level duration of NYC-area removal proceedings.</p>"
         + _section("How to read this report", report["limits"], cohort_body)
         + _section("Duration by group", report["limits"], group_body)
+        + _section("Nationality", report["limits"], nationality_body)
         + _section("Baseline check on later filings", report["limits"], baseline_body)
         + "</body></html>"
     )
@@ -299,7 +336,7 @@ def write_report(report: dict, out_dir: Path) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Regenerate the group-level evaluation report.")
-    parser.add_argument("--csv", default="nyc_rmv_2022_2026_narrow.csv", help="Pipeline extract to read.")
+    parser.add_argument("--csv", default=ANALYSIS_CSV, help="Wide analysis table to read.")
     parser.add_argument("--out", default="outputs/report", help="Directory for report.html and metrics.json.")
     parser.add_argument("--cutoff", default=DEFAULT_CUTOFF)
     parser.add_argument("--min-group-size", type=int, default=DEFAULT_MIN_GROUP_SIZE)
@@ -309,7 +346,7 @@ def main(argv: list[str] | None = None) -> None:
     csv_path = Path(args.csv)
     if not csv_path.exists():
         raise SystemExit(
-            f"Missing {csv_path}. From the repo root, run: python3 data/pipeline.py"
+            f"Missing {csv_path}. From the repo root, run: python3 -m evaluation.provisional_table"
         )
     report = build_report(
         pd.read_csv(csv_path),

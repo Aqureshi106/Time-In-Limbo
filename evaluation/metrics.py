@@ -61,7 +61,11 @@ def _calibration_row(model: KaplanMeierBaseline, group: pd.DataFrame, key, label
     # A proceeding counts only if follow-up could have reached the horizon.
     # Counting short filings that happened to finish early would make the
     # still-open rate look too low.
-    classifiable = group["potential_followup_days"] >= horizon
+    # Filed early enough to reach the horizon, and not censored before it.
+    # A transfer censored on day 40 is not evidence about day 365.
+    classifiable = (group["potential_followup_days"] >= horizon) & (
+        (group["event"] == 1) | (group["duration_days"] >= horizon)
+    )
     checked = group.loc[classifiable]
     if len(checked) < min_group_size:
         return None

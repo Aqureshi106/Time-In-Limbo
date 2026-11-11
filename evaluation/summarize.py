@@ -10,6 +10,15 @@ from evaluation.constants import COURT_LABELS, DEFAULT_MIN_GROUP_SIZE, HORIZONS
 from evaluation.privacy import published_keys
 
 
+def chart_curves(table: pd.DataFrame, curves: pd.DataFrame, limit: int) -> pd.DataFrame:
+    """Keep the largest groups for a chart. The full table still lists every published group."""
+
+    if table.empty or curves.empty or len(table) <= limit:
+        return curves
+    keep = list(table.sort_values("n", ascending=False)["label"].head(limit))
+    return curves.loc[curves["label"].isin(keep)].copy()
+
+
 def group_label(by: str, key) -> str:
     if by == "court_code":
         return COURT_LABELS.get(str(key), str(key))
