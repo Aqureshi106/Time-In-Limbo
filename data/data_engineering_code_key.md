@@ -5,45 +5,52 @@
 **Owner:** Axel Mizerovskiy (Data Engineering)
 
 ## Overview
-This document outlines the data extraction pipeline used to generate our base datasets. The pipeline queries the massive Executive Office for Immigration Review (EOIR) case database without downloading it locally, pulling only the records in our project's scope. 
-
-We generated two versions of the dataset so the team can decide how broadly we want to define the "NYC area" before modeling.
+This document outlines the data extraction pipeline used to generate our base analysis dataset (`nyc_rmv_2022_2026_wide.csv`). The pipeline queries the Executive Office for Immigration Review (EOIR) case database remotely via DuckDB without downloading the full 4.4+ GB archive locally, pulling only the records in our project's scope.
 
 ## Data Source
-We are querying the **Community DuckDB build of EOIR** hosted on Hugging Face (`Nason/eoir-database`). 
-*   **Connection Method:** DuckDB via Python using the `httpfs` extension (allowing remote queries without loading all 4.7 GB into memory).
+We query the **Community DuckDB build of EOIR** hosted on Hugging Face (`Nason/eoir-database`).
+* **Connection Method:** DuckDB via Python using the `httpfs` extension (HTTP range requests over the remote `.duckdb` file).
 
 ## Pipeline Filters & Scope Bounds
-To meet our MVP requirements, the following filters were applied during the SQL extraction:
-
-1. **Case Type:** `p.CASE_TYPE = 'RMV'` 
-   * *Meaning:* We are only looking at standard Removal Proceedings.
+1. **Case Type:** `p.CASE_TYPE = 'RMV'`
+   * *Meaning:* Standard Removal Proceedings only.
 2. **Timeframe:** `EXTRACT(YEAR FROM p.OSC_DATE) BETWEEN 2022 AND 2026`
-   * *Meaning:* We filter based on the filing date (Order to Show Cause date) to capture our defined start-date window. 
+   * *Meaning:* Filtered on the charging document filing date (Order to Show Cause date) to capture our defined start-date window (`2022-01-01` through `2026-12-11` in the current snapshot).
+3. **Grain & Uniqueness Guarantee:**
+   * **1 row = 1 `proceeding_id` (`IDNPROCEEDING`)**, yielding `823,230` unique proceedings across `776,172` unique cases (`case_id`).
+   * Lookup tables (`lu_custody_status`, `lu_base_city`) and `eoir.representatives` (`SELECT DISTINCT IDNCASE`) are deduplicated in CTEs prior to `LEFT JOIN` to prevent many-to-one row multiplication. `pipeline.py` enforces `assert df["proceeding_id"].is_unique` before exporting.
 
-### Jurisdiction Mapping (The Two Datasets)
-Because almost all courts are generically named "IMMIGRATION COURT" in the database, we verified the 3-letter codes using the official EOIR ZIP-code-to-court mapping PDF. We produced two CSVs:
+### Jurisdiction Mapping (`nyc_rmv_2022_2026_wide.csv`)
+Per the official EOIR Three-Letter Court Codes (Appendix N), New York City operates three separate immigration court locations in Manhattan, alongside Newark across the Hudson. Based on team v0 decisions, we use the `_wide` scope so that two of the three Manhattan courts (`NYB` and `NYV`) are not excluded:
 
-*   **`nyc_rmv_2022_2026_narrow.csv`**: Contains only the core urban courts.
-    *   `NYC` (Covers Manhattan & Brooklyn ZIPs, e.g., 10014, 10007, 11201)
-    *   `NEW` (Covers Newark, NJ ZIPs, e.g., 07102)
-*   **`nyc_rmv_2022_2026_wide.csv`**: Contains the core courts plus the outer boroughs and suburbs.
-    *   Includes `NYC` and `NEW`
-    *   `NYB` (Covers the Bronx)
-    *   `NYV` (Covers Fishers Island, Franklin Square, etc.)
+* `NYC`: New York – Federal Plaza (26 Federal Plaza, Manhattan) — `352,900` rows
+* `NEW`: Newark, NJ (970 Broad Street) — `261,787` rows
+* `NYB`: New York – Broadway (290 Broadway, Manhattan) — `131,340` rows
+* `NYV`: New York – Varick Street (201 Varick Street, Manhattan) — `77,203` rows
 
 ## Data Dictionary (Extracted Columns)
-*   `case_id`: The unique EOIR tracking number for the individual case (`IDNCASE`).
-*   `proceeding_id`: The unique tracking number for the specific proceeding (`IDNPROCEEDING`).
-*   `court_code`: The 3-letter abbreviation for the court location (`BASE_CITY_CODE`).
-*   `custody_status`: The human-readable description of the immigrant's detention status, joined from the `lu_custody_status` table (`strDescription`).
-*   `filing_date`: The date the charging document was filed, using the Order to Show Cause date (`OSC_DATE`).
-*   `completion_date`: The date the proceeding concluded (`COMP_DATE`).
+* `proceeding_id`: Unique EOIR tracking number for the specific proceeding (`proceedings.IDNPROCEEDING`). Primary key (`823,230` unique values).
+* `case_id`: Unique EOIR tracking number for the individual case (`cases.IDNCASE`).
+* `court_code`: 3-letter abbreviation for the base city court location (`BASE_CITY_CODE`).
+* `custody_status`: Human-readable description of detention status joined from `lu_custody_status` (`Never Detained`, `Released`, `Detained`; `2` nulls).
+* `filing_date`: Date the charging document was filed (`proceedings.OSC_DATE`).
+* `completion_date`: Date the proceeding concluded (`proceedings.COMP_DATE`). `NULL` (`416,891` rows) indicates the proceeding is still pending.
+* `nationality`: 2-letter respondent nationality code (`cases.NAT`, maps to `lu_nationality`; `15` nulls). *Per team ethics bounds, exclude from default predictive modeling inputs.*
+* `language`: Language code spoken by the respondent (`cases.LANG`, maps to `lu_language`; `1` null). *Per team ethics bounds, exclude from default predictive modeling inputs.*
+* `has_attorney`: Boolean (`True`/`False`) indicating whether at least one representation record (Form EOIR-28) exists for the `case_id` in `eoir.representatives` (`IDNCASE`-level join, as `eoir.representatives` does not include `IDNPROCEEDING`).
+* `dec_code`: Immigration Judge decision code (`proceedings.DEC_CODE`, maps to `lu_decision`; e.g., `X` = Removal, `U` = Terminate, `R` = Relief Granted).
+* `dec_type`: Immigration Judge decision method/type code (`proceedings.DEC_TYPE`; `W` = Written, `O` = Oral; `1` upstream typo recorded as `'0'`).
+* `other_comp`: Other completion code for non-merits completions such as transfers or change of venue (`proceedings.OTHER_COMP`; e.g., `C` = Change of Venue, `F` = Failure to Prosecute, `T` = Transfer).
+* `absentia`: Indicator flag for whether the decision was issued *in absentia* (`proceedings.ABSENTIA`; `Y`, `N`, or `NULL`).
 
 ## Teammate Handoff Notes
 
 ### For Elhadji (Feature Engineering)
-The resulting CSV files are ready for you. You and Valentina need to decide whether to use the `_narrow` or `_wide` dataset for the final model. Once decided, you can use it to define our specific cohorts, handle any missing attributes, and build the point-in-time features before passing it to modeling.
+* **Deriving `event` and `duration_days`:**
+  * `event = 0` (censored) when `completion_date IS NULL` (pending) **or** when `other_comp` indicates a Change of Venue / Transfer (confirm exact EOIR code key definitions for `C` and `T` in `other_comp`).
+  * `event = 1` (decided) for all remaining completed proceedings.
+* **Data Cleaning:** Handle the `27` upstream records where `completion_date < filing_date` (negative duration), `2` null `custody_status` rows, and `1` `'0'` entry in `dec_type`.
+* **Ethics Bounds:** Keep `nationality` and `language` out of default survival model feature matrices per Phase 5 of the PRD.
 
 ### For Valentina (Data Science / Survival Analysis)
-**Important:** Cases that are still pending have a `NULL` value in the `completion_date` column. **Do not drop these rows.** As agreed in our project bounds, these must be treated as *censored* data in the survival analysis model.
+* **Censored Records:** Do not drop the `416,891` rows with `NULL` `completion_date` or the Change of Venue / Transfer completions; both must be treated as right-censored (`event = 0`) in the survival model.
