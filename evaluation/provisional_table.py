@@ -109,7 +109,8 @@ def fetch_wide_proceedings(source: str = SOURCE) -> pd.DataFrame:
                 GROUP BY 1
             ),
             attorney AS (
-                SELECT r.IDNCASE, TRUE AS has_attorney
+                SELECT r.IDNCASE, TRUE AS has_attorney,
+                       MIN(r.E_28_DATE) AS first_attorney_date
                 FROM eoir.representatives r
                 SEMI JOIN filtered f ON r.IDNCASE = f.case_id
                 WHERE r.E_28_DATE IS NOT NULL
@@ -125,6 +126,7 @@ def fetch_wide_proceedings(source: str = SOURCE) -> pd.DataFrame:
                 nat.nationality,
                 lang.language,
                 COALESCE(attorney.has_attorney, FALSE) AS has_attorney,
+                attorney.first_attorney_date,
                 f.dec_code,
                 f.other_comp,
                 f.absentia

@@ -1,5 +1,10 @@
 # Time in Limbo
 
+Elhadji's preparation step and remaining team dependencies are documented in
+[data/FEATURE_HANDOFF.md](data/FEATURE_HANDOFF.md). It uses an explicit observation
+cutoff, quarantines invalid records, and keeps provisional event rules and
+unverified feature timing visible.
+
 Group-level study of how long NYC-area immigration-court removal proceedings stay open. The question is duration. The project does not predict whether a person wins or loses, and it does not rank judges.
 
 ## What is implemented

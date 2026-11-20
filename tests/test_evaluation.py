@@ -535,6 +535,8 @@ def test_build_analysis_table_deduplicates_lookups_and_filters_scope(tmp_path: P
     indexed = table.set_index("proceeding_id")
     assert indexed.loc[1, "event"] == 1
     assert bool(indexed.loc[1, "has_attorney"]) is True
+    assert pd.Timestamp(indexed.loc[1, "first_attorney_date"]) == pd.Timestamp("2024-01-15")
     assert indexed.loc[2, "event"] == 0
     assert indexed.loc[3, "event"] == 0
     assert bool(indexed.loc[3, "has_attorney"]) is False
+    assert pd.isna(indexed.loc[3, "first_attorney_date"])
