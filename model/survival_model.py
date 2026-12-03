@@ -5,18 +5,16 @@ proceeding with an event and a duration, fits a Cox model on filings before
 the split date and scores it on later filings against a court x custody
 Kaplan-Meier baseline, using the same C-index as `evaluation.metrics`.
 
-Event rule (main): decided = a judge decision (`dec_code` present) on or
-before the cutoff. Everything else is censored: pending, change of venue (C),
-transfer (T), administrative closure and other completions without a judge
-decision. The `f_decided` variant also counts failure to prosecute (F) as
-decided, because the team has not settled that question yet.
+Event rule (main): decided = a judge decision (`dec_code` present) or a
+failure to prosecute closure (`other_comp` F) on or before the cutoff. F counts
+because the proceeding is over for the respondent even though no judge ruled.
+Everything else is censored: pending, change of venue (C), transfer (T),
+administrative closure (A) and other completions without a judge decision.
+The `judge_only` variant counts only judge decisions, to show how much the F
+choice moves the scores.
 
 Inputs are court, custody status and the attorney snapshot flag. Nationality
 and language are never model inputs.
-
-Run from the repo root:
-
-    python -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09-30
 """
 
 from __future__ import annotations
@@ -50,8 +48,8 @@ REFERENCE = {"court_code": "NYC", "custody_status": "Never Detained"}
 # median would leave most of the test set tied at infinity.
 BASELINE_RANK_DAYS = 365
 RULES = {
-    "main": "decided = judge decision (dec_code) on or before the cutoff",
-    "f_decided": "main rule, plus failure to prosecute (other_comp F) counts as decided",
+    "main": "decided = judge decision (dec_code) or failure to prosecute (other_comp F) on or before the cutoff",
+    "judge_only": "decided = judge decision (dec_code) only; failure to prosecute (F) is censored",
 }
 
 
@@ -63,14 +61,8 @@ def _clean(values: pd.Series) -> pd.Series:
     return values.astype("string").str.strip().str.upper().replace("", pd.NA)
 
 
-def label_events(raw: pd.DataFrame, as_of, f_decided: bool = False) -> tuple[pd.DataFrame, dict]:
-    """Add `event` and `duration_days`. Returns the kept rows and drop counts.
+def label_events(raw: pd.DataFrame, as_of, f_decided: bool = True) -> tuple[pd.DataFrame, dict]:
 
-    Rows filed after the cutoff, or completed before they were filed, are
-    dropped. Completions after the cutoff are treated as still open at the
-    cutoff. A censored completion (for example a transfer) ends observation
-    on its completion date.
-    """
 
     cutoff = pd.Timestamp(as_of).normalize()
     df = raw.copy()
@@ -115,11 +107,7 @@ def prepare_inputs(df: pd.DataFrame) -> pd.DataFrame:
 
 
 class CoxDurationModel:
-    """Cox model on one-hot court and custody plus the attorney flag.
-
-    Category levels with fewer than `min_group_size` training rows are folded
-    into the reference level so a handful of rows cannot destabilize the fit.
-    """
+    #Cox model on one-hot court and custody plus the attorney flag.
 
     def __init__(self, min_group_size: int = DEFAULT_MIN_GROUP_SIZE, penalizer: float = 0.0):
         self.min_group_size = min_group_size
@@ -186,8 +174,8 @@ def evaluate(raw: pd.DataFrame, as_of, f_decided: bool, split_date=DEFAULT_CUTOF
     cox = CoxDurationModel(min_group_size=min_group_size).fit(train)
     baseline = KaplanMeierBaseline(by="court_custody", min_group_size=min_group_size).fit(train)
     return {
-        "rule": "f_decided" if f_decided else "main",
-        "rule_text": RULES["f_decided" if f_decided else "main"],
+        "rule": "main" if f_decided else "judge_only",
+        "rule_text": RULES["main" if f_decided else "judge_only"],
         "rows_used": int(len(data)),
         "dropped": dropped,
         "train_rows": int(len(train)),
@@ -241,14 +229,14 @@ def main(argv: list[str] | None = None) -> None:
     summary = {"source_rows": int(len(raw)), "as_of": str(pd.Timestamp(args.as_of).date()),
                "split": str(pd.Timestamp(args.split).date()), "runs": []}
     main_data = None
-    for f_decided in (False, True):
+    for f_decided in (True, False):
         result = evaluate(raw, args.as_of, f_decided, args.split)
         ratios = result.pop("hazard_ratios")
         data = result.pop("data")
         ratios.to_csv(args.out_dir / f"hazard_ratios_{result['rule']}.csv")
         result["hazard_ratios"] = ratios["hazard_ratio"].round(3).to_dict()
         summary["runs"].append(result)
-        if not f_decided:
+        if f_decided:
             main_data = data
         print(f"[{result['rule']}] Cox C-index {result['c_index_cox']:.3f} | "
               f"KM court x custody {result['c_index_km_court_custody']:.3f}")

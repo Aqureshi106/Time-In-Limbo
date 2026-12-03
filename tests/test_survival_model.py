@@ -49,12 +49,12 @@ class EventRuleTests(unittest.TestCase):
             row("5", completion_date="2024-06-01", dec_code="X"),       # decided after cutoff
         ])
         labeled, dropped = label_events(frame, "2024-03-01")
-        self.assertEqual(labeled.event.tolist(), [0, 1, 0, 0, 0])
+        self.assertEqual(labeled.event.tolist(), [0, 1, 0, 1, 0])
         self.assertEqual(labeled.duration_days.tolist(), [60, 31, 31, 31, 60])
         self.assertEqual(sum(dropped.values()), 0)
 
-        with_f, _ = label_events(frame, "2024-03-01", f_decided=True)
-        self.assertEqual(with_f.event.tolist(), [0, 1, 0, 1, 0])
+        judge_only, _ = label_events(frame, "2024-03-01", f_decided=False)
+        self.assertEqual(judge_only.event.tolist(), [0, 1, 0, 0, 0])
 
     def test_bad_dates_are_dropped_and_counted(self):
         frame = pd.DataFrame([
@@ -93,7 +93,7 @@ class ModelTests(unittest.TestCase):
         self.assertNotIn("Unknown", model.levels["custody_status"])
 
     def test_evaluate_beats_coin_flip(self):
-        result = evaluate(synthetic_cohort(), "2026-09-30", f_decided=False, min_group_size=10)
+        result = evaluate(synthetic_cohort(), "2026-09-30", f_decided=True, min_group_size=10)
         self.assertGreater(result["c_index_cox"], 0.6)
         self.assertIsNotNone(result["c_index_km_court_custody"])
         self.assertEqual(result["train_rows"] + result["test_rows"], result["rows_used"])
@@ -105,7 +105,7 @@ class ModelTests(unittest.TestCase):
             out = Path(tmp) / "out"
             main(["--csv", str(csv), "--as-of", "2026-09-30", "--out-dir", str(out)])
             summary = json.loads((out / "results.json").read_text())
-            self.assertEqual([r["rule"] for r in summary["runs"]], ["main", "f_decided"])
+            self.assertEqual([r["rule"] for r in summary["runs"]], ["main", "judge_only"])
             for name in ("km_court.png", "km_attorney.png", "hazard_ratios_main.csv"):
                 self.assertTrue((out / name).exists(), name)
 
