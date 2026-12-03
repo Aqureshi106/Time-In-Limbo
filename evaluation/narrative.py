@@ -32,6 +32,12 @@ def custody_comparison(summary: pd.DataFrame) -> str | None:
     )
 
 
+def event_rule_sentence(version: str | None) -> str:
+    if not version:
+        return "The table does not record which event rule set event = 0 or 1."
+    return f"The event rule that set event = 0 or 1 is {version}."
+
+
 def omission_sentence(custody_omitted: int, court_omitted: int, min_group_size: int) -> str:
     def clause(count: int, noun: str) -> str:
         if count == 0:

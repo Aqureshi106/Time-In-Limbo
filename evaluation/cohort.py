@@ -38,6 +38,7 @@ class Cohort:
     as_of: pd.Timestamp
     source_rows: int
     excluded: dict[str, int]
+    event_rule_version: str | None = None
 
     @property
     def analysis_rows(self) -> int:
@@ -63,6 +64,48 @@ def _clean_label_series(series: pd.Series, missing_label: str) -> pd.Series:
     return cleaned.replace("", pd.NA).fillna(missing_label).astype(str)
 
 
+def _single_value(df: pd.DataFrame, column: str):
+    """The one value a provenance column carries, or None when the column is absent."""
+
+    if column not in df.columns:
+        return None
+    values = df[column].dropna().astype(str).str.strip()
+    values = values.loc[values != ""].unique()
+    if len(values) > 1:
+        raise ValueError(
+            f"Analysis table mixes {len(values)} values in `{column}`. Prepare it again with one setting."
+        )
+    return values[0] if len(values) else None
+
+
+def _table_provenance(df: pd.DataFrame, as_of):
+    """Read the cutoff and event rule the analysis table was prepared with.
+
+    `data.prepare_features` writes `as_of` and `event_rule_version` on every
+    row. Its event and duration fields are only valid through that cutoff, so a
+    later analysis date would count completions the table already censored.
+    """
+
+    rule_version = _single_value(df, "event_rule_version")
+    if rule_version == "unresolved":
+        raise ValueError(
+            "Analysis table was prepared without event rules, so it holds only pending proceedings. "
+            "Prepare it again with --provisional or --rules before evaluating."
+        )
+    table_as_of = _single_value(df, "as_of")
+    if table_as_of is None:
+        return as_of, rule_version
+    table_day = _as_day(table_as_of)
+    if as_of is None:
+        return table_day, rule_version
+    if _as_day(as_of) > table_day:
+        raise ValueError(
+            f"Analysis date {_as_day(as_of).date()} is after the table's cutoff {table_day.date()}. "
+            "Events after that cutoff are not in the table."
+        )
+    return as_of, rule_version
+
+
 def prepare_cohort(df: pd.DataFrame, as_of=None) -> Cohort:
     """Use event and duration_days from the analysis table.
 
@@ -70,11 +113,15 @@ def prepare_cohort(df: pd.DataFrame, as_of=None) -> Cohort:
     analysis date: pending rows and change-of-venue or transfer rows are already
     marked event = 0 on the table, while event = 1 means the proceeding was
     decided. Completions after `as_of` are treated as still open at `as_of`.
+
+    When the table carries an `as_of` column, that cutoff is the default
+    analysis date. Otherwise the latest valid completion date is used.
     """
 
     missing = [column for column in REQUIRED_COLUMNS if column not in df.columns]
     if missing:
         raise ValueError(f"Analysis table is missing columns: {', '.join(missing)}")
+    as_of, rule_version = _table_provenance(df, as_of)
 
     work = df.loc[:, list(REQUIRED_COLUMNS)].copy()
     work["filing_date"] = _day_series(work["filing_date"])
@@ -150,7 +197,13 @@ def prepare_cohort(df: pd.DataFrame, as_of=None) -> Cohort:
     data["court_code"] = _clean_label_series(data["court_code"], "Missing court")
     data["nationality"] = _clean_label_series(data["nationality"], "Missing nationality")
     data = data.loc[:, list(ANALYSIS_COLUMNS)].reset_index(drop=True)
-    return Cohort(frame=data, as_of=as_of, source_rows=int(len(df)), excluded=excluded)
+    return Cohort(
+        frame=data,
+        as_of=as_of,
+        source_rows=int(len(df)),
+        excluded=excluded,
+        event_rule_version=rule_version,
+    )
 
 
 def time_split(frame: pd.DataFrame, cutoff) -> tuple[pd.DataFrame, pd.DataFrame]:

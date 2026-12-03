@@ -8,7 +8,9 @@ proceedings, until the posted OTHER_COMP/DEC_CODE list replaces it.
 - OTHER_COMP C (Change of Venue) or T (Transfer): censored. The case moved courts.
 - Any other completion: decided.
 
-One output row is one proceeding.
+One output row is one proceeding. Each row also carries `as_of` and
+`event_rule_version`, the same provenance columns `data.prepare_features`
+writes, so the evaluator reads the cutoff from the table instead of guessing it.
 """
 
 from __future__ import annotations
@@ -23,6 +25,8 @@ from evaluation.constants import ANALYSIS_CSV
 WIDE_COURTS = ("NYC", "NEW", "NYB", "NYV")
 # RMV other-completion codes whose code-key description is a court move.
 TRANSFER_OTHER_COMP = ("C", "T")
+# Same label `data.prepare_features --provisional` gives this rule.
+EVENT_RULE_VERSION = "provisional-C-T-v0"
 SOURCE = "https://huggingface.co/datasets/Nason/eoir-database/resolve/main/eoir.duckdb"
 
 
@@ -53,6 +57,8 @@ def assign_event(frame: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
     out["event"] = (~still_open & ~moved).astype(int)
     end = completion.where(~still_open, as_of_day)
     out["duration_days"] = (end - filing).dt.days
+    out["as_of"] = as_of_day.date().isoformat()
+    out["event_rule_version"] = EVENT_RULE_VERSION
     return out
 
 
