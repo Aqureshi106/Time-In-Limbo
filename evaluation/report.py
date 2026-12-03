@@ -23,6 +23,7 @@ from evaluation.constants import (
 from evaluation.metrics import c_index, calibration_table, completed_mae, horizons_within_followup
 from evaluation.narrative import (
     custody_comparison,
+    event_rule_sentence,
     largest_gap_sentence,
     omission_sentence,
     skipped_horizon_sentence,
@@ -94,6 +95,7 @@ def build_report(
     return {
         "limits": limits_statement(min_group_size),
         "as_of": str(cohort.as_of.date()),
+        "event_rule_version": cohort.event_rule_version,
         "cutoff": str(pd.Timestamp(cutoff).date()),
         "min_group_size": min_group_size,
         "source_rows": cohort.source_rows,
@@ -135,6 +137,7 @@ def metrics_payload(report: dict) -> dict:
         for key in (
             "limits",
             "as_of",
+            "event_rule_version",
             "cutoff",
             "min_group_size",
             "source_rows",
@@ -245,6 +248,7 @@ def render_html(report: dict) -> str:
         "event = 1 means the proceeding was decided. event = 0 means it is censored: still pending, "
         "or closed only because it changed venue or transferred. "
         f"The analysis date is {html.escape(report['as_of'])}. "
+        f"{html.escape(event_rule_sentence(report['event_rule_version']))} "
         f"Filings on or after {html.escape(report['cutoff'])} are the later cohort used to check baselines. "
         "The court scope is the wide set: 26 Federal Plaza, Broadway, Varick, and Newark.</p>"
         "<ul>"
@@ -359,7 +363,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", default="outputs/report", help="Directory for report.html and metrics.json.")
     parser.add_argument("--cutoff", default=DEFAULT_CUTOFF)
     parser.add_argument("--min-group-size", type=int, default=DEFAULT_MIN_GROUP_SIZE)
-    parser.add_argument("--as-of", default=None, help="Analysis date. Defaults to the latest completion date.")
+    parser.add_argument(
+        "--as-of",
+        default=None,
+        help="Analysis date. Defaults to the table's as_of column, else the latest completion date.",
+    )
     args = parser.parse_args(argv)
 
     csv_path = Path(args.csv)
@@ -367,15 +375,19 @@ def main(argv: list[str] | None = None) -> None:
         raise SystemExit(
             f"Missing {csv_path}. From the repo root, run: python3 -m evaluation.provisional_table"
         )
-    report = build_report(
-        pd.read_csv(csv_path, low_memory=False),
-        cutoff=args.cutoff,
-        min_group_size=args.min_group_size,
-        as_of=args.as_of,
-    )
+    try:
+        report = build_report(
+            pd.read_csv(csv_path, low_memory=False),
+            cutoff=args.cutoff,
+            min_group_size=args.min_group_size,
+            as_of=args.as_of,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"Could not evaluate {csv_path}: {exc}") from exc
     write_report(report, Path(args.out))
     metrics = report["baseline_metrics"].set_index("baseline")
     print(f"Analysis date: {report['as_of']}")
+    print(event_rule_sentence(report["event_rule_version"]))
     print(f"Analysis rows: {report['analysis_rows']:,} of {report['source_rows']:,}")
     print(
         f"Earlier filings: {report['train_rows']:,}. Later filings: {report['test_rows']:,}."

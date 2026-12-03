@@ -16,7 +16,7 @@ from evaluation.constants import (
     NATIONALITY_CHART_LIMIT,
     limits_statement,
 )
-from evaluation.narrative import omission_sentence
+from evaluation.narrative import event_rule_sentence, omission_sentence
 from evaluation.report import _display_table, _metrics_display, build_report
 from evaluation.summarize import chart_curves
 
@@ -104,7 +104,8 @@ closed only because it changed venue or transferred. This page does not re-decid
 The scope is the wide set: 26 Federal Plaza, Broadway, Varick, and Newark. Narrow would drop
 Broadway and Varick, two of the three Manhattan courts.
 
-The analysis date for this file is **{report['as_of']}**. Filings on or after **{report['cutoff']}**
+The analysis date for this file is **{report['as_of']}**. {event_rule_sentence(report['event_rule_version'])}
+Filings on or after **{report['cutoff']}**
 are held out. Baselines are fit only on earlier filings and checked only on later ones.
         """
     )
