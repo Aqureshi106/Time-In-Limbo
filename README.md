@@ -9,7 +9,7 @@ Group-level study of how long NYC-area immigration-court removal proceedings sta
 
 ## What is implemented
 
-Axel's extract (`data/pipeline.py`) queries the community DuckDB build of EOIR and writes two CSV files.
+Axel's extract (`data/pipeline.py`) queries the community DuckDB build of EOIR and writes one wide CSV file, `nyc_rmv_2022_2026_wide.csv`. Elhadji's `data/prepare_features.py` turns that file into a validated analysis table with an explicit cutoff.
 
 The shared analysis table is one row per proceeding, with `event` (1 = decided, 0 = censored) and `duration_days` already filled. The wide scope is the one in use: 26 Federal Plaza (`NYC`), Broadway (`NYB`), Varick (`NYV`), and Newark (`NEW`). Narrow drops Broadway and Varick.
 
@@ -30,7 +30,7 @@ These results describe groups of public EOIR removal proceedings. They do not pr
 
 The dashboard does not offer a control to lower the size floor. Omitted groups are not named, and breakdowns do not include a total row, so they will not sum to the cohort count.
 
-The extract has no official release date. The analysis date defaults to the latest completion date in the file. Filings after that date are dropped. Completions after that date are treated as still open at the analysis date. A handful of rows have a completion before the filing date; those are dropped and counted.
+The extract has no official release date. When the analysis table has an `as_of` column, as tables from `data.prepare_features` and `evaluation.provisional_table` do, that cutoff is the analysis date, and a later `--as-of` is refused. Otherwise the analysis date defaults to the latest completion date in the file. Filings after that date are dropped. Completions after that date are treated as still open at the analysis date. A handful of rows have a completion before the filing date; those are dropped and counted.
 
 Calibration leaves out proceedings censored before the horizon. That check is naive. Absolute error is only computed for proceedings that already completed, so it tilts toward shorter cases. The C-index is the primary comparison.
 
@@ -46,3 +46,10 @@ python3 -m streamlit run app/streamlit_app.py
 ```
 
 `python3 -m evaluation.provisional_table` writes `nyc_rmv_2022_2026_wide_analysis.csv` for the wide courts. Until the posted event rule replaces it, a completion is censored when `OTHER_COMP` is `C` (change of venue) or `T` (transfer) on the May 2019 EOIR removal code key, and when the completion date is missing. `python3 -m evaluation` reads that file and writes `outputs/report/report.html` and `outputs/report/metrics.json`. The CSV files are gitignored.
+
+To evaluate Elhadji's prepared table instead, point the evaluator at its `analysis.csv`. The analysis date comes from the table's `as_of` column. A table prepared without `--provisional` or `--rules` holds only pending proceedings, and the evaluator refuses it.
+
+```bash
+python3 -m data.prepare_features --input nyc_rmv_2022_2026_wide.csv --as-of YYYY-MM-DD --provisional --output-dir outputs/prepared-v1
+python3 -m evaluation --csv outputs/prepared-v1/analysis.csv
+```

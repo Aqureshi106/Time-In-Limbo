@@ -540,3 +540,78 @@ def test_build_analysis_table_deduplicates_lookups_and_filters_scope(tmp_path: P
     assert indexed.loc[3, "event"] == 0
     assert bool(indexed.loc[3, "has_attorney"]) is False
     assert pd.isna(indexed.loc[3, "first_attorney_date"])
+
+
+def _prepared_frame(**options):
+    from data.prepare_features import prepare
+
+    raw = pd.DataFrame(
+        [
+            {
+                "proceeding_id": str(pid),
+                "case_id": str(pid),
+                "court_code": "NYC",
+                "custody_status": "Detained",
+                "filing_date": filing,
+                "completion_date": completion,
+                "nationality": "MX",
+                "dec_code": "X" if completion else "",
+                "other_comp": "",
+            }
+            for pid, (filing, completion) in enumerate(
+                [("2024-01-01", "2024-03-01"), ("2024-06-01", ""), ("2025-02-01", "2026-10-01"),
+                 ("2025-03-01", "2025-04-01")],
+                start=1,
+            )
+        ]
+    )
+    accepted, _rejected, _audit = prepare(raw, as_of="2026-08-31", **options)
+    return accepted
+
+
+def test_prepared_table_cutoff_is_the_default_analysis_date():
+    frame = _prepared_frame(provisional=True)
+    cohort = prepare_cohort(frame)
+    # Proceeding 3 completes after the table's cutoff, so its completion date
+    # must not move the analysis date past what the table observed.
+    assert cohort.as_of == pd.Timestamp("2026-08-31")
+    assert cohort.event_rule_version == "provisional-C-T-v0"
+    assert list(cohort.frame["event"]) == [1, 0, 0, 1]
+    assert cohort.frame.loc[2, "duration_days"] == (pd.Timestamp("2026-08-31") - pd.Timestamp("2025-02-01")).days
+
+
+def test_prepared_table_refuses_a_later_analysis_date_but_allows_an_earlier_one():
+    frame = _prepared_frame(provisional=True)
+    with pytest.raises(ValueError, match="after the table's cutoff"):
+        prepare_cohort(frame, as_of="2026-10-01")
+    assert prepare_cohort(frame, as_of="2026-01-01").as_of == pd.Timestamp("2026-01-01")
+
+
+def test_prepared_table_without_event_rules_is_refused():
+    with pytest.raises(ValueError, match="without event rules"):
+        prepare_cohort(_prepared_frame())
+
+
+def test_mixed_cutoffs_in_one_table_are_refused():
+    frame = _prepared_frame(provisional=True)
+    frame.loc[0, "as_of"] = "2026-01-01"
+    with pytest.raises(ValueError, match="mixes"):
+        prepare_cohort(frame)
+
+
+def test_provisional_table_records_its_cutoff_and_rule():
+    frame = pd.DataFrame([{"filing_date": "2024-01-01", "completion_date": None, "other_comp": None}])
+    assigned = assign_event(frame, pd.Timestamp("2026-08-31"))
+    assert assigned.loc[0, "as_of"] == "2026-08-31"
+    assert assigned.loc[0, "event_rule_version"] == "provisional-C-T-v0"
+
+
+def test_report_names_the_event_rule(tmp_path: Path):
+    frame = _pattern_frame()
+    frame["as_of"] = "2028-01-01"
+    frame["event_rule_version"] = "provisional-C-T-v0"
+    report = build_report(frame, cutoff="2025-01-01", min_group_size=20)
+    assert report["as_of"] == "2028-01-01"
+    write_report(report, tmp_path)
+    assert "provisional-C-T-v0" in (tmp_path / "report.html").read_text(encoding="utf-8")
+    assert '"event_rule_version": "provisional-C-T-v0"' in (tmp_path / "metrics.json").read_text(encoding="utf-8")
