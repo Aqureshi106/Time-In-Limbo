@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st
 
-from app.pages_impl import page_baselines, page_cohort, page_groups, page_nationality
+from app.pages_impl import page_baselines, page_cohort, page_groups, page_model, page_nationality
 
 st.set_page_config(page_title="Time in Limbo", layout="wide")
 
@@ -24,6 +24,7 @@ navigation = st.navigation(
         st.Page(page_groups, title="Group duration"),
         st.Page(page_nationality, title="Nationality"),
         st.Page(page_baselines, title="Baseline check"),
+        st.Page(page_model, title="Survival model"),
     ]
 )
 navigation.run()

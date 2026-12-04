@@ -5,8 +5,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from evaluation.baselines import fit_km, median_days, survival_at
-from evaluation.constants import COURT_LABELS, DEFAULT_MIN_GROUP_SIZE, HORIZONS
+from evaluation.baselines import fit_km, last_followup_day, median_days, restricted_mean_days, survival_at
+from evaluation.constants import COURT_LABELS, DEFAULT_MIN_GROUP_SIZE, HORIZONS, RESTRICTED_MEAN_DAYS
 from evaluation.privacy import published_keys
 
 
@@ -27,8 +27,20 @@ def group_label(by: str, key) -> str:
     return str(key)
 
 
-def describe_groups(frame: pd.DataFrame, by: str, min_group_size: int = DEFAULT_MIN_GROUP_SIZE, horizons=HORIZONS):
-    """Kaplan-Meier summary and curve points for groups large enough to publish."""
+def describe_groups(
+    frame: pd.DataFrame,
+    by: str,
+    min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
+    horizons=HORIZONS,
+    mean_window: int = RESTRICTED_MEAN_DAYS,
+):
+    """Kaplan-Meier summary and curve points for groups large enough to publish.
+
+    The median is missing when more than half of a group was still open at its
+    last follow-up day; `last_followup_day` then bounds it from below. The
+    restricted mean over `mean_window` days is reported for every group whose
+    curve covers that window.
+    """
 
     keys, omitted = published_keys(frame, by, min_group_size)
     rows = []
@@ -46,6 +58,8 @@ def describe_groups(frame: pd.DataFrame, by: str, min_group_size: int = DEFAULT_
             "share_censored": float(1 - group["event"].mean()),
             "median_days": None if np.isinf(median) else float(median),
             "median_reached": not np.isinf(median),
+            "last_followup_day": int(last_followup_day(model)),
+            "restricted_mean_days": restricted_mean_days(model, mean_window),
         }
         for horizon in horizons:
             row[f"still_open_at_{horizon}"] = survival_at(model, horizon)
@@ -69,6 +83,8 @@ def describe_groups(frame: pd.DataFrame, by: str, min_group_size: int = DEFAULT_
         "share_censored",
         "median_days",
         "median_reached",
+        "last_followup_day",
+        "restricted_mean_days",
         *[f"still_open_at_{horizon}" for horizon in horizons],
     ]
     table = pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)

@@ -18,6 +18,7 @@ from evaluation.constants import (
     DEFAULT_MIN_GROUP_SIZE,
     HORIZONS,
     NATIONALITY_CHART_LIMIT,
+    RESTRICTED_MEAN_DAYS,
     limits_statement,
 )
 from evaluation.metrics import c_index, calibration_table, completed_mae, horizons_within_followup
@@ -25,6 +26,7 @@ from evaluation.narrative import (
     custody_comparison,
     event_rule_sentence,
     largest_gap_sentence,
+    median_note,
     omission_sentence,
     skipped_horizon_sentence,
 )
@@ -162,6 +164,23 @@ def metrics_payload(report: dict) -> dict:
     return payload
 
 
+AVERAGE_COLUMN = f"Average days open, first {RESTRICTED_MEAN_DAYS // 365} years"
+
+
+def median_text(reached, days, last_followup) -> str:
+    """A reached median, or the lower bound we do know when it was not reached."""
+
+    if reached:
+        return f"{days:,.0f}"
+    return f"More than {int(last_followup):,} (over half still open)"
+
+
+def average_text(days) -> str:
+    if days is None or pd.isna(days):
+        return "Not enough follow-up"
+    return f"{days:,.0f}"
+
+
 def _display_table(table: pd.DataFrame) -> pd.DataFrame:
     columns = [
         "Group",
@@ -170,6 +189,7 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
         "Still open at 365 days",
         "Still open at 730 days",
         "Median days to completion",
+        AVERAGE_COLUMN,
     ]
     if table.empty:
         return pd.DataFrame(columns=columns)
@@ -181,9 +201,12 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
             "Still open at 365 days": table["still_open_at_365"].map(lambda value: f"{value:.0%}"),
             "Still open at 730 days": table["still_open_at_730"].map(lambda value: f"{value:.0%}"),
             "Median days to completion": [
-                "Not reached" if not reached else f"{days:.0f}"
-                for reached, days in zip(table["median_reached"], table["median_days"])
+                median_text(reached, days, last)
+                for reached, days, last in zip(
+                    table["median_reached"], table["median_days"], table["last_followup_day"]
+                )
             ],
+            AVERAGE_COLUMN: table["restricted_mean_days"].map(average_text),
         }
     )
     return show
@@ -275,6 +298,7 @@ def render_html(report: dict) -> str:
     group_body = (
         group_notes
         + omission
+        + f"<p>{html.escape(median_note())}</p>"
         + take_figure(km_figure(report["custody_curves"], "Share still open, by custody status"))
         + _table_html(_display_table(report["custody_table"]))
         + take_figure(still_open_bars(report["custody_table"]))

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -134,8 +135,8 @@ class CoxDurationModel:
         columns = {}
         for column, levels in self.levels.items():
             for level in levels:
-                columns[f"{column}={level}"] = (frame[column] == level).astype(int)
-        columns["has_attorney"] = frame["has_attorney"].astype(int)
+                columns[f"{column}={level}"] = (frame[column] == level).astype(np.int8)
+        columns["has_attorney"] = frame["has_attorney"].astype(np.int8)
         return pd.DataFrame(columns, index=frame.index)
 
     def fit(self, frame: pd.DataFrame) -> "CoxDurationModel":
@@ -148,11 +149,25 @@ class CoxDurationModel:
             self.levels[column] = sorted(
                 level for level, n in counts.items() if level != reference and n >= self.min_group_size
             )
-        design = self._design(frame)
-        design["duration_days"] = frame["duration_days"].to_numpy()
-        design["event"] = frame["event"].to_numpy()
+        # Every input is categorical and durations are whole days, so many
+        # proceedings share one row. Fitting on unique rows with a count weight
+        # needs a fraction of the memory (about 261k rows instead of 720k on
+        # the Dec 3 extract; the full table did not fit in 2 GB free). lifelines
+        # handles tied weighted rows slightly differently from repeated rows,
+        # so coefficients can move in the fourth decimal: on the Dec 3 extract
+        # the largest change was 0.00005, and every published figure is unchanged.
+        keys = [*self.features, "has_attorney", "duration_days", "event"]
+        unique = frame.groupby(keys, sort=False, observed=True).size().rename("weight").reset_index()
+        design = self._design(unique)
+        design["duration_days"] = unique["duration_days"].to_numpy()
+        design["event"] = unique["event"].to_numpy()
+        design["weight"] = unique["weight"].to_numpy()
         self.fitter = CoxPHFitter(penalizer=self.penalizer)
-        self.fitter.fit(design, duration_col="duration_days", event_col="event")
+        with warnings.catch_warnings():
+            # lifelines suggests robust errors for any weights; ours are whole
+            # counts, where the ordinary errors are the right ones.
+            warnings.filterwarnings("ignore", message=".*weights.*")
+            self.fitter.fit(design, duration_col="duration_days", event_col="event", weights_col="weight")
         return self
 
     def predict_score(self, frame: pd.DataFrame) -> np.ndarray:
