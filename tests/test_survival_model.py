@@ -125,3 +125,56 @@ class ModelTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompressedFitTests(unittest.TestCase):
+    def test_weighted_unique_rows_nearly_match_a_fit_on_every_row(self):
+        from lifelines import CoxPHFitter
+
+        data = prepare_inputs(label_events(synthetic_cohort(), "2026-09-30")[0])
+        model = CoxDurationModel(FEATURE_SETS["with_demographics"], min_group_size=10).fit(data)
+        # The fit ran on fewer, weighted rows that still stand for every proceeding.
+        self.assertLess(model.rows_fitted, len(data))
+        self.assertEqual(int(model.fitter.weights.sum()), len(data))
+        design = model._design(data).astype(int)
+        design["duration_days"] = data["duration_days"].to_numpy()
+        design["event"] = data["event"].to_numpy()
+        full = CoxPHFitter().fit(design, duration_col="duration_days", event_col="event")
+        # Weighted ties are handled slightly differently, so allow a small gap.
+        np.testing.assert_allclose(model.fitter.params_.to_numpy(), full.params_.to_numpy(), atol=5e-3)
+        np.testing.assert_allclose(
+            model.fitter.summary["se(coef)"].to_numpy(), full.summary["se(coef)"].to_numpy(), rtol=1e-2
+        )
+
+
+class DashboardPageTests(unittest.TestCase):
+    def test_model_page_without_and_with_results(self):
+        from streamlit.testing.v1 import AppTest
+
+        import app.pages_impl as pages_impl
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            original = pages_impl._repo_root
+            pages_impl._repo_root = lambda: root
+            try:
+                runner = root / "run_model_page.py"
+                runner.write_text("from app.pages_impl import page_model\npage_model()\n", encoding="utf-8")
+
+                empty = AppTest.from_file(str(runner))
+                empty.run(timeout=30)
+                self.assertEqual(len(empty.exception), 0)
+                self.assertIn("has not been run", empty.info[0].value)
+
+                csv = root / "wide.csv"
+                synthetic_cohort().to_csv(csv, index=False)
+                main(["--csv", str(csv), "--as-of", "2026-09-30", "--out-dir", str(root / "outputs" / "model")])
+                page = AppTest.from_file(str(runner))
+                page.run(timeout=30)
+                self.assertEqual(len(page.exception), 0)
+                self.assertEqual(page.title[0].value, "Survival model")
+                self.assertEqual(len(page.dataframe), 3)  # scores, core ratios, nationality ratios
+                page.radio[0].set_value("Without nationality and language").run(timeout=30)
+                self.assertEqual(len(page.exception), 0)
+            finally:
+                pages_impl._repo_root = original

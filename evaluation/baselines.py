@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from lifelines import KaplanMeierFitter
+from lifelines.utils import restricted_mean_survival_time
 
 from evaluation.constants import DEFAULT_MIN_GROUP_SIZE
 
@@ -28,6 +29,26 @@ def median_days(model: KaplanMeierFitter) -> float:
     if np.isnan(value):
         return np.inf
     return value
+
+
+def last_followup_day(model: KaplanMeierFitter) -> float:
+    """Last day the curve is estimated. An unreached median lies beyond it."""
+
+    return float(model.survival_function_.index.max())
+
+
+def restricted_mean_days(model: KaplanMeierFitter, window: float) -> float | None:
+    """Average days open within the first `window` days: the area under the curve.
+
+    Defined even when the median is not reached. Returns None when the group's
+    curve stops before `window` with proceedings still open, because the rest of
+    the window has no data. A curve that reaches zero earlier is fully known.
+    """
+
+    curve_ended_open = float(model.survival_function_.iloc[-1, 0]) > 0
+    if last_followup_day(model) < window and curve_ended_open:
+        return None
+    return float(restricted_mean_survival_time(model, t=window))
 
 
 class KaplanMeierBaseline:

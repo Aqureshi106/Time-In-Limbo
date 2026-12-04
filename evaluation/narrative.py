@@ -4,14 +4,29 @@ from __future__ import annotations
 
 import pandas as pd
 
+from evaluation.constants import RESTRICTED_MEAN_DAYS
+
 
 def _median_phrase(row: pd.Series) -> str:
     if bool(row["median_reached"]):
-        return f"{row['median_days']:.0f} days"
-    return "not reached (more than half were still open at the last follow-up)"
+        return f"{row['median_days']:,.0f} days"
+    return (
+        f"more than {int(row['last_followup_day']):,} days "
+        "(over half were still open at the last follow-up, so the exact median is not known yet)"
+    )
 
 
-def custody_comparison(summary: pd.DataFrame) -> str | None:
+def _average_phrase(detained: pd.Series, never: pd.Series, window: int) -> str:
+    values = (detained.get("restricted_mean_days"), never.get("restricted_mean_days"))
+    if any(value is None or pd.isna(value) for value in values):
+        return ""
+    return (
+        f"Within the first {window:,} days, detained proceedings were open {values[0]:,.0f} days "
+        f"on average and never-detained proceedings {values[1]:,.0f} days. "
+    )
+
+
+def custody_comparison(summary: pd.DataFrame, window: int = RESTRICTED_MEAN_DAYS) -> str | None:
     if summary.empty:
         return None
     indexed = summary.set_index("group")
@@ -28,6 +43,7 @@ def custody_comparison(summary: pd.DataFrame) -> str | None:
         f"and {never['still_open_at_365']:.0%} of never-detained proceedings were still open. "
         f"At 730 days, those shares are {detained['still_open_at_730']:.0%} and "
         f"{never['still_open_at_730']:.0%}. "
+        f"{_average_phrase(detained, never, window)}"
         "This is a group difference, not a causal effect of detention."
     )
 
@@ -75,4 +91,17 @@ def largest_gap_sentence(calibration: pd.DataFrame) -> str | None:
         f"the later cohort showed {row['observed_still_open']:.0%} "
         f"(n={int(row['n_evaluable']):,} proceedings that could be checked at that horizon). "
         "A gap means the earlier pattern did not carry forward unchanged."
+    )
+
+
+def median_note(window: int = RESTRICTED_MEAN_DAYS) -> str:
+    return (
+        "A median exists only once half of a group has been decided. Filings start in 2022 and "
+        "follow-up ends on the analysis date, so groups that move slowly, or that many proceedings "
+        "leave by transfer or change of venue, have not reached that point yet. For them the table "
+        "gives the bound the data do support: the median is more than the last day observed. The "
+        "average column is the restricted mean: the average number of days a proceeding was open "
+        f"during its first {window // 365} years, read from the same curve, so it counts censored "
+        "proceedings for as long as they were followed. It is not the average total length, which "
+        "the data cannot give yet. It is left blank when a group was not followed for the full window."
     )

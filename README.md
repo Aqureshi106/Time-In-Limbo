@@ -20,13 +20,14 @@ Ashir's evaluation slice reads that table and:
 - omits any group with fewer than 50 proceedings. That floor is not yet confirmed with the TA
 - does not use nationality as a baseline input
 - fits baselines on filings before 2025-01-01 and checks them on later filings
-- writes a report and serves a Streamlit dashboard
+- writes a report and serves a Streamlit dashboard, including a Survival model page that reads the model's saved results
+- reports a median only where half of a group has been decided. Elsewhere it shows the lower bound ("more than N days") and, for every group followed for three years, the restricted mean: the average days open during the first three years
 
 Valentina's survival model (`model/survival_model.py`) fits a Cox proportional hazards model on court, custody status, attorney on record, nationality and language, and scores it against a court x custody Kaplan-Meier baseline with the same C-index. First results and open questions are in [model/RESULTS.md](model/RESULTS.md).
 
 ## Limits
 
-These results describe groups of public EOIR removal proceedings. They do not predict an individual outcome, name or rank judges, or offer legal advice. Pending proceedings, and proceedings closed only because they changed venue or transferred, stay in the analysis as censored records. Any group with fewer than 50 proceedings is omitted. That size floor is the working default and is not yet confirmed with the TA. Nationality is a group description, not a baseline input. Court, custody, and nationality differences can reflect policy and scheduling, so the figures are associations, not causes.
+These results describe groups of public EOIR removal proceedings. They do not predict an individual outcome, name or rank judges, or offer legal advice. Pending proceedings, and proceedings closed only because they changed venue or transferred, stay in the analysis as censored records. Any group with fewer than 50 proceedings is omitted. That size floor is the working default and is not yet confirmed with the TA. Nationality is a group description, not a baseline input. The survival model uses nationality and language as inputs by team decision, and its hazard ratios are associations, not evidence of discrimination. Court, custody, and nationality differences can reflect policy and scheduling, so the figures are associations, not causes.
 
 The dashboard does not offer a control to lower the size floor. Omitted groups are not named, and breakdowns do not include a total row, so they will not sum to the cohort count.
 
@@ -42,8 +43,11 @@ From the repo root, with Python 3.12:
 python3 -m pip install --user -r requirements.txt
 python3 -m evaluation.provisional_table
 python3 -m evaluation
+python3 -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09-30
 python3 -m streamlit run app/streamlit_app.py
 ```
+
+The survival model step takes a few minutes and writes `outputs/model/`. The dashboard's Survival model page reads those files and asks you to run it if they are missing. It compares the model against its own court x custody baseline, because the model labels events with its own rule (judge decision or failure to prosecute), not the provisional rule used by the baseline check.
 
 `python3 -m evaluation.provisional_table` writes `nyc_rmv_2022_2026_wide_analysis.csv` for the wide courts. Until the posted event rule replaces it, a completion is censored when `OTHER_COMP` is `C` (change of venue) or `T` (transfer) on the May 2019 EOIR removal code key, and when the completion date is missing. `python3 -m evaluation` reads that file and writes `outputs/report/report.html` and `outputs/report/metrics.json`. The CSV files are gitignored.
 

@@ -8,17 +8,28 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from evaluation.charts import calibration_figure, km_figure, still_open_bars
+from evaluation.charts import calibration_figure, hazard_ratio_figure, km_figure, still_open_bars
 from evaluation.constants import (
     DATASET_PATHS,
     DEFAULT_CUTOFF,
     DEFAULT_MIN_GROUP_SIZE,
+    MODEL_OUTPUT_DIR,
     NATIONALITY_CHART_LIMIT,
     limits_statement,
 )
-from evaluation.narrative import event_rule_sentence, omission_sentence
+from evaluation.model_results import (
+    find_run,
+    load_model_results,
+    ratio_display,
+    reference_sentence,
+    scores_table,
+)
+from evaluation.narrative import event_rule_sentence, median_note, omission_sentence
 from evaluation.report import _display_table, _metrics_display, build_report
 from evaluation.summarize import chart_curves
+
+
+MEDIAN_NOTE = "**Reading the median and average columns.** " + median_note()
 
 
 def render_limits() -> None:
@@ -125,7 +136,8 @@ are held out. Baselines are fit only on earlier filings and checked only on late
         """
     )
     st.markdown(
-        "The next pages show court, custody, and nationality groups. Nationality is not a baseline input. "
+        "The next pages show court, custody, and nationality groups, the baseline check, and the survival "
+        "model. Nationality is not a baseline input; the survival model uses it at the team's decision. "
         "Nothing here scores a person."
     )
     render_footer()
@@ -142,6 +154,7 @@ def page_groups() -> None:
     st.markdown(
         omission_sentence(report["custody_omitted"], report["court_omitted"], report["min_group_size"])
     )
+    st.markdown(MEDIAN_NOTE)
     custody_curve = km_figure(report["custody_curves"], "Share still open, by custody status")
     if custody_curve is not None:
         st.plotly_chart(custody_curve)
@@ -191,6 +204,7 @@ proceedings are omitted, and that floor is not yet confirmed with the TA.
     figure = km_figure(curves, chart_title)
     if figure is not None:
         st.plotly_chart(figure)
+    st.markdown(MEDIAN_NOTE)
     if not report["nationality_table"].empty:
         st.dataframe(_display_table(report["nationality_table"]), hide_index=True, width="stretch")
     render_footer()
@@ -229,4 +243,88 @@ full horizon and was not censored before it.
         for column in ("predicted_still_open", "observed_still_open", "abs_gap", "brier"):
             show[column] = show[column].map(lambda value: f"{value:.3f}")
         st.dataframe(show, hide_index=True, width="stretch")
+    render_footer()
+
+
+def page_model() -> None:
+    render_limits()
+    st.title("Survival model")
+    results = load_model_results(_repo_root() / MODEL_OUTPUT_DIR)
+    if results is None or not results["runs"]:
+        st.info(
+            "The survival model has not been run on this machine yet. From the repo root, run "
+            "`python -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09-30`, "
+            "then reload this page. It takes a few minutes."
+        )
+        render_footer()
+        return
+    main_run = find_run(results, "main", "with_demographics") or results["runs"][0]
+    st.markdown(
+        f"""
+A Cox proportional hazards model of the time from filing to a decision, by Valentina. It is fit on
+filings before **{results['split']}** and scored on later filings, the same split as the baseline
+check. Follow-up ends on **{results['as_of']}**. These results were written on {results['written']}.
+
+The model labels proceedings from the raw extract with its own rule: a judge decision or a failure
+to prosecute (F) counts as decided, and everything else is censored, including administrative
+closure (A). The baseline check uses the shared provisional rule, which also counts A and other
+completions as decided. So compare the model with the court x custody baseline below, which uses
+the model's rule, not with the numbers on the baseline check page.
+        """
+    )
+    st.subheader("Does it beat the baseline?")
+    st.markdown(
+        "C-index on later filings: higher is better, 0.5 is no better than a coin flip. "
+        "The baseline ranks each proceeding by the share of its court x custody group still open at 365 days."
+    )
+    st.dataframe(scores_table(results), hide_index=True, width="stretch")
+
+    st.subheader("What the model associates with a faster or slower decision")
+    choice = st.radio(
+        "Model",
+        ["With nationality and language", "Without nationality and language"],
+        horizontal=True,
+    )
+    features = "with_demographics" if choice.startswith("With ") else "no_demographics"
+    run = find_run(results, "main", features) or main_run
+    ratios = run["ratios"]
+    if ratios.empty:
+        st.warning("The hazard ratio file for this run is missing. Run the model again.")
+    else:
+        core = ratios.loc[~ratios["demographic"]]
+        st.markdown(
+            "A hazard ratio above 1 means proceedings with that input reached a decision sooner; "
+            f"below 1, later. {reference_sentence(run)}"
+        )
+        figure = hazard_ratio_figure(core, "Hazard ratios, court, custody and attorney")
+        if figure is not None:
+            st.plotly_chart(figure)
+        st.dataframe(ratio_display(core), hide_index=True, width="stretch")
+        st.markdown(
+            """
+- **Attorney on record** is a snapshot taken at extract time, so longer proceedings have more time
+  to get one. Cases with attorneys also often seek relief, which takes longer. It is an association.
+- **Detained** proceedings often end in a transfer to a court outside this scope. They count as
+  censored here, so detention looks slower when many of those cases are decided elsewhere.
+- **Effects change over time.** A test of the model's proportional hazards assumption fails for every
+  input except Varick. The direction stays the same, but read each ratio as an average over a
+  proceeding's life, not a fixed multiplier. The C-index is a ranking check and does not rely on it.
+            """
+        )
+        demographic = ratios.loc[ratios["demographic"]]
+        if not demographic.empty:
+            with st.expander(f"Nationality and language hazard ratios ({len(demographic)} levels)"):
+                st.markdown(
+                    "The team decided to include nationality and language as model inputs. These ratios "
+                    "are **associations, not evidence of discrimination**. Nationality goes along with the "
+                    "kind of relief sought, country-specific programs, access to attorneys and interpreter "
+                    "availability, none of which the model sees. Nationality and language are correlated, "
+                    "so do not read their ratios one at a time. Levels with fewer than "
+                    f"{DEFAULT_MIN_GROUP_SIZE} training proceedings have no ratio of their own."
+                )
+                st.dataframe(
+                    ratio_display(demographic.sort_values("hazard_ratio")),
+                    hide_index=True,
+                    width="stretch",
+                )
     render_footer()

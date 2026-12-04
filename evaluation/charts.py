@@ -95,3 +95,32 @@ def calibration_figure(calibration: pd.DataFrame, baseline: str, horizon: int) -
     fig.update_xaxes(title_text="Predicted share still open", range=[-0.02, 1.02], tickformat=".0%")
     fig.update_yaxes(title_text="Observed share still open", range=[-0.02, 1.08], tickformat=".0%")
     return _base(fig, f"Calibration at {horizon} days")
+
+
+def hazard_ratio_figure(ratios: pd.DataFrame, title: str) -> go.Figure | None:
+    """Hazard ratios with 95% intervals on a log scale. 1 means the same pace as the reference."""
+
+    if ratios.empty:
+        return None
+    ordered = ratios.sort_values("hazard_ratio")
+    fig = go.Figure(
+        go.Scatter(
+            x=ordered["hazard_ratio"],
+            y=ordered["label"],
+            mode="markers",
+            marker=dict(size=11, color=_ACCENT),
+            error_x=dict(
+                type="data",
+                symmetric=False,
+                array=ordered["ci_upper_95"] - ordered["hazard_ratio"],
+                arrayminus=ordered["hazard_ratio"] - ordered["ci_lower_95"],
+                color="#78716c",
+            ),
+            hovertemplate="%{y}<br>hazard ratio %{x:.2f}<extra></extra>",
+        )
+    )
+    fig.add_vline(x=1, line_dash="dash", line_color="#78716c")
+    fig.update_xaxes(type="log", title_text="Hazard ratio (log scale): above 1 = decided sooner, below 1 = later")
+    fig.update_yaxes(title_text="")
+    fig.update_layout(height=max(320, 48 * len(ordered) + 120))
+    return _base(fig, title)

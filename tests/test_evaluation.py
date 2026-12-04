@@ -615,3 +615,83 @@ def test_report_names_the_event_rule(tmp_path: Path):
     write_report(report, tmp_path)
     assert "provisional-C-T-v0" in (tmp_path / "report.html").read_text(encoding="utf-8")
     assert '"event_rule_version": "provisional-C-T-v0"' in (tmp_path / "metrics.json").read_text(encoding="utf-8")
+
+
+def test_restricted_mean_is_the_area_under_the_curve():
+    from evaluation.baselines import fit_km, restricted_mean_days
+
+    # Half decided on day 100, half still open at day 400.
+    frame = pd.DataFrame({"duration_days": [100] * 10 + [400] * 10, "event": [1] * 10 + [0] * 10})
+    model = fit_km(frame)
+    # Open for all of days 0-100, then half open for days 100-300.
+    assert restricted_mean_days(model, 300) == pytest.approx(100 + 0.5 * 200)
+    # The curve stops at day 400 with half still open, so day 500 has no data.
+    assert restricted_mean_days(model, 500) is None
+
+
+def test_restricted_mean_is_known_when_every_proceeding_was_decided_early():
+    from evaluation.baselines import fit_km, restricted_mean_days
+
+    model = fit_km(pd.DataFrame({"duration_days": [50] * 5 + [150] * 5, "event": [1] * 10}))
+    assert restricted_mean_days(model, 1095) == pytest.approx(100.0)
+
+
+def test_unreached_median_shows_its_lower_bound_and_the_average():
+    from evaluation.report import AVERAGE_COLUMN, _display_table
+
+    frame = pd.DataFrame(
+        {
+            "duration_days": [100] * 20 + [1200] * 30 + [400] * 30,
+            "potential_followup_days": [1200] * 50 + [400] * 30,
+            "event": [1] * 20 + [0] * 60,
+            "custody_status": ["Released"] * 50 + ["Detained"] * 30,
+        }
+    )
+    table, _curves, _omitted = describe_groups(frame, "custody_status", min_group_size=20)
+    released = table.set_index("group").loc["Released"]
+    assert not released["median_reached"]
+    assert released["last_followup_day"] == 1200
+    assert released["restricted_mean_days"] == pytest.approx(100 + 0.6 * 995)
+    detained = table.set_index("group").loc["Detained"]
+    assert detained["restricted_mean_days"] is None or pd.isna(detained["restricted_mean_days"])
+
+    shown = _display_table(table).set_index("Group")
+    assert shown.loc["Released", "Median days to completion"] == "More than 1,200 (over half still open)"
+    assert shown.loc["Released", AVERAGE_COLUMN] == "697"
+    assert shown.loc["Detained", AVERAGE_COLUMN] == "Not enough follow-up"
+    assert "Not reached" not in shown.to_string()
+
+
+def test_model_results_loader_reads_runs_and_labels(tmp_path: Path):
+    import json
+
+    from evaluation.model_results import find_run, load_model_results, scores_table
+
+    assert load_model_results(tmp_path) is None
+    run = {
+        "rule": "main",
+        "features": "with_demographics",
+        "references": {"court_code": "NYC", "custody_status": "Never Detained", "nationality": "ECUADOR"},
+        "test_rows": 1234,
+        "c_index_cox": 0.7371,
+        "c_index_km_court_custody": 0.702,
+    }
+    (tmp_path / "results.json").write_text(
+        json.dumps({"as_of": "2026-09-30", "split": "2025-01-01", "source_rows": 9, "runs": [run]}),
+        encoding="utf-8",
+    )
+    pd.DataFrame(
+        {
+            "hazard_ratio": [3.1, 0.3, 1.5],
+            "ci_lower_95": [3.0, 0.29, 1.2],
+            "ci_upper_95": [3.2, 0.31, 1.8],
+            "p": [0.0, 0.0, 0.01],
+        },
+        index=pd.Index(["court_code=NYB", "has_attorney", "nationality=GUATEMALA"], name="covariate"),
+    ).to_csv(tmp_path / "hazard_ratios_main_with_demographics.csv")
+
+    results = load_model_results(tmp_path)
+    ratios = find_run(results, "main", "with_demographics")["ratios"]
+    assert ratios["label"].tolist() == ["Court: NYB (Broadway, Manhattan)", "Attorney on record", "Nationality: Guatemala"]
+    assert ratios["demographic"].tolist() == [False, False, True]
+    assert scores_table(results).iloc[0]["Cox C-index"] == "0.737"
