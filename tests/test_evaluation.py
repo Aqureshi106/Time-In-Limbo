@@ -695,3 +695,83 @@ def test_model_results_loader_reads_runs_and_labels(tmp_path: Path):
     assert ratios["label"].tolist() == ["Court: NYB (Broadway, Manhattan)", "Attorney on record", "Nationality: Guatemala"]
     assert ratios["demographic"].tolist() == [False, False, True]
     assert scores_table(results).iloc[0]["Cox C-index"] == "0.737"
+
+
+def _write_model_outputs(out_dir: Path) -> None:
+    import json
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    run = {
+        "rule": "main",
+        "features": "with_demographics",
+        "references": {"court_code": "NYC", "custody_status": "Never Detained"},
+        "test_rows": 1234,
+        "c_index_cox": 0.737,
+        "c_index_km_court_custody": 0.702,
+    }
+    (out_dir / "results.json").write_text(
+        json.dumps({"as_of": "2026-09-30", "split": "2025-01-01", "source_rows": 9, "runs": [run]}),
+        encoding="utf-8",
+    )
+    pd.DataFrame(
+        {
+            "hazard_ratio": [2.9, 2.7, 0.43, 0.33],
+            "ci_lower_95": [2.8, 2.6, 0.42, 0.32],
+            "ci_upper_95": [3.0, 2.8, 0.44, 0.34],
+            "p": [0.0, 0.0, 0.0, 0.0],
+        },
+        index=pd.Index(["court_code=NYB", "court_code=NYV", "court_code=NEW", "has_attorney"], name="covariate"),
+    ).to_csv(out_dir / "hazard_ratios_main_with_demographics.csv")
+    pd.DataFrame(
+        {"first_year": [2.49, 0.19], "after_first_year": [3.62, 0.39]},
+        index=pd.Index(["court_code=NYB", "has_attorney"], name="covariate"),
+    ).to_csv(out_dir / "hazard_ratios_by_period.csv")
+
+
+def test_model_headline_and_period_table(tmp_path: Path):
+    from evaluation.model_results import find_run, headline_points, load_model_results, period_display
+
+    _write_model_outputs(tmp_path)
+    results = load_model_results(tmp_path)
+    points = headline_points(results, find_run(results, "main", "with_demographics"))
+    assert "Broadway and Varick" in points[0] and "2.7 to 2.9 times as fast" in points[0]
+    assert "about 2.3 times as slow" in points[1]
+    assert "about 3.0 times as slow" in points[2]
+    assert "74%" in points[3] and "70%" in points[3]
+    table = period_display(results["periods"])
+    assert table.iloc[0].tolist() == ["Court: NYB (Broadway, Manhattan)", "2.49", "3.62"]
+    assert results["charts"] == {}
+
+
+def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import app.pages_impl as pages_impl
+
+    out_dir = tmp_path / "outputs" / "model"
+    _write_model_outputs(out_dir)
+    for name in ("km_court.png", "km_attorney.png"):
+        fig, _ax = plt.subplots(figsize=(2, 2))
+        fig.savefig(out_dir / name)
+        plt.close(fig)
+    monkeypatch.setattr(pages_impl, "_repo_root", lambda: tmp_path)
+
+    runner = tmp_path / "run_page_model.py"
+    runner.write_text(
+        "import app.pages_impl as p\n"
+        "from pathlib import Path\n"
+        f"p._repo_root = lambda: Path({str(tmp_path)!r})\n"
+        "p.page_model()\n",
+        encoding="utf-8",
+    )
+    page = AppTest.from_file(str(runner))
+    page.run(timeout=30)
+    assert len(page.exception) == 0
+    headers = [header.value for header in page.subheader]
+    assert "The short version" in headers
+    assert "Same city, very different waits" in headers
+    assert "Cases with an attorney wait longer" in headers
+    assert "Do these effects hold over time?" in headers

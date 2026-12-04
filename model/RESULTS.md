@@ -95,16 +95,18 @@ A Cox model gives one hazard ratio per input and assumes it holds for the
 whole life of a case. We tested this on a random sample of 50,000 training
 proceedings (main rule, without nationality and language) with a Schoenfeld
 residual test, and refit the model
-separately on the first year and on cases still open after a year:
+separately on the first year and on cases still open after a year. The
+model writes that table, fit on every training proceeding, to
+`hazard_ratios_by_period.csv`, and the dashboard shows it:
 
 | Input | First year | After first year |
 |---|---|---|
-| Court: Broadway (NYB) | 2.49 | 3.62 |
-| Court: Varick (NYV) | 2.90 | 3.56 |
+| Court: Broadway (NYB) | 2.58 | 3.56 |
+| Court: Varick (NYV) | 2.97 | 3.51 |
 | Court: Newark (NEW) | 0.39 | 0.66 |
-| Custody: Released | 0.35 | 0.77 |
-| Custody: Detained | 0.41 | 0.14 |
-| Attorney on record | 0.19 | 0.39 |
+| Custody: Released | 0.35 | 0.76 |
+| Custody: Detained | 0.44 | 0.22 |
+| Attorney on record | 0.20 | 0.39 |
 
 Every input except Varick fails the test, so the effects change over time.
 For court and attorney, the **direction stays the same**: Broadway and Varick
