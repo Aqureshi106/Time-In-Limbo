@@ -17,6 +17,8 @@ Ashir's evaluation slice reads that table and:
 
 - uses the table's `event` and `duration_days` instead of deciding censoring itself
 - describes duration by court, custody status, and nationality with Kaplan-Meier curves
+- compares filing years (2022, 2023, 2024) with Kaplan-Meier curves, keeping only years whose filings were all followed for at least a year
+- shows how completed cases ended at each court, with removal orders in absentia shown separately
 - omits any group with fewer than 50 proceedings. That floor is not yet confirmed with the TA
 - does not use nationality as a baseline input
 - fits baselines on filings before 2025-01-01 and checks them on later filings
@@ -47,7 +49,7 @@ python3 -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09
 python3 -m streamlit run app/streamlit_app.py
 ```
 
-The survival model step takes a few minutes and writes `outputs/model/`. The dashboard's Survival model page reads those files and asks you to run it if they are missing. It compares the model against its own court x custody baseline, because the model labels events with its own rule (judge decision or failure to prosecute), not the provisional rule used by the baseline check.
+The survival model step takes a few minutes and writes `outputs/model/`. The dashboard's Survival model page reads those files and asks you to run it if they are missing. Nationality and language codes on that page are shown by name, using `evaluation/code_names.csv` (rebuild it with `python -m evaluation.code_names`). It compares the model against its own court x custody baseline, because the model labels events with its own rule (judge decision or failure to prosecute), not the provisional rule used by the baseline check.
 
 `python3 -m evaluation.provisional_table` writes `nyc_rmv_2022_2026_wide_analysis.csv` for the wide courts. Until the posted event rule replaces it, a completion is censored when `OTHER_COMP` is `C` (change of venue) or `T` (transfer) on the May 2019 EOIR removal code key, and when the completion date is missing. `python3 -m evaluation` reads that file and writes `outputs/report/report.html` and `outputs/report/metrics.json`. The CSV files are gitignored.
 
