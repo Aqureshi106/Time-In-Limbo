@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from model.survival_model import (
+    FEATURE_SETS,
     CoxDurationModel,
     evaluate,
     label_events,
@@ -19,7 +20,7 @@ from model.survival_model import (
 def row(pid="1", **changes):
     result = dict(proceeding_id=pid, court_code="NYC", custody_status="Never Detained",
                   filing_date="2024-01-01", completion_date="", has_attorney="True",
-                  dec_code="", other_comp="")
+                  nationality="EC", language="SP", dec_code="", other_comp="")
     result.update(changes)
     return result
 
@@ -35,7 +36,9 @@ def synthetic_cohort(n=400, seed=0):
         done = filed + pd.Timedelta(days=days)
         rows.append(row(str(i), court_code=court, filing_date=filed.date().isoformat(),
                         completion_date=done.date().isoformat(), dec_code="X",
-                        has_attorney="True" if i % 3 else "False"))
+                        has_attorney="True" if i % 3 else "False",
+                        nationality="GT" if i % 4 == 0 else "EC",
+                        language="SP" if i < n - 5 else "ZZZ"))
     return pd.DataFrame(rows)
 
 
@@ -69,13 +72,23 @@ class EventRuleTests(unittest.TestCase):
 
 
 class ModelTests(unittest.TestCase):
-    def test_inputs_exclude_nationality_and_language(self):
-        frame = pd.DataFrame([row(nationality="EC", language="SP")])
-        labeled, _ = label_events(frame, "2024-03-01")
-        model = CoxDurationModel(min_group_size=1)
-        model.levels = {"court_code": [], "custody_status": []}
-        design = model._design(prepare_inputs(labeled))
-        self.assertEqual(design.columns.tolist(), ["has_attorney"])
+    def test_feature_sets_with_and_without_demographics(self):
+        data = prepare_inputs(label_events(synthetic_cohort(), "2026-09-30")[0])
+        full = CoxDurationModel(FEATURE_SETS["with_demographics"], min_group_size=10).fit(data)
+        ratios = full.hazard_ratios().index.tolist()
+        self.assertIn("nationality=GT", ratios)
+        self.assertEqual(full.references["nationality"], "EC")
+        # Five rows of a rare language fold into the most common one.
+        self.assertFalse(any(name.startswith("language=") for name in ratios))
+
+        reduced = CoxDurationModel(FEATURE_SETS["no_demographics"], min_group_size=10).fit(data)
+        names = reduced.hazard_ratios().index.tolist()
+        self.assertFalse(any(name.startswith(("nationality", "language")) for name in names))
+
+    def test_missing_nationality_and_language_become_unknown(self):
+        frame = pd.DataFrame([row(nationality="", language=" ")])
+        data = prepare_inputs(label_events(frame, "2024-03-01")[0])
+        self.assertEqual(data.loc[0, ["nationality", "language"]].tolist(), ["Unknown", "Unknown"])
 
     def test_cox_learns_faster_court_and_scores_direction(self):
         data = prepare_inputs(label_events(synthetic_cohort(), "2026-09-30")[0])
@@ -105,8 +118,8 @@ class ModelTests(unittest.TestCase):
             out = Path(tmp) / "out"
             main(["--csv", str(csv), "--as-of", "2026-09-30", "--out-dir", str(out)])
             summary = json.loads((out / "results.json").read_text())
-            self.assertEqual([r["rule"] for r in summary["runs"]], ["main", "judge_only"])
-            for name in ("km_court.png", "km_attorney.png", "hazard_ratios_main.csv"):
+            self.assertEqual([r["rule"] for r in summary["runs"]], ["main", "main", "judge_only"])
+            for name in ("km_court.png", "km_attorney.png", "hazard_ratios_main_with_demographics.csv"):
                 self.assertTrue((out / name).exists(), name)
 
 

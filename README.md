@@ -22,7 +22,7 @@ Ashir's evaluation slice reads that table and:
 - fits baselines on filings before 2025-01-01 and checks them on later filings
 - writes a report and serves a Streamlit dashboard
 
-Valentina's survival model (`model/survival_model.py`) fits a Cox proportional hazards model on court, custody status and attorney on record, and scores it against a court x custody Kaplan-Meier baseline with the same C-index. First results and open questions are in [model/RESULTS.md](model/RESULTS.md).
+Valentina's survival model (`model/survival_model.py`) fits a Cox proportional hazards model on court, custody status, attorney on record, nationality and language, and scores it against a court x custody Kaplan-Meier baseline with the same C-index. First results and open questions are in [model/RESULTS.md](model/RESULTS.md).
 
 ## Limits
 
