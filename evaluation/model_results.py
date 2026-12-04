@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from evaluation.code_names import code_name
 from evaluation.constants import COURT_LABELS
 
 RULE_LABELS = {
@@ -33,9 +34,9 @@ def covariate_label(name: str) -> str:
     if column == "custody_status":
         return f"Custody: {level}"
     if column == "nationality":
-        return f"Nationality: {level.title()}"
+        return f"Nationality: {code_name('nationality', level)}"
     if column == "language":
-        return f"Language: {level.title()}"
+        return f"Language: {code_name('language', level)}"
     return name
 
 
@@ -109,9 +110,9 @@ def reference_sentence(run: dict) -> str:
         parts.append(f"{references['custody_status'].lower()}")
     parts.append("no attorney on record")
     if "nationality" in references:
-        parts.append(f"nationality {references['nationality'].title()}")
+        parts.append(f"nationality {code_name('nationality', references['nationality'])}")
     if "language" in references:
-        parts.append(f"language {references['language'].title()}")
+        parts.append(f"language {code_name('language', references['language'])}")
     return "Each ratio compares against " + ", ".join(parts) + "."
 
 
@@ -171,13 +172,18 @@ def headline_points(results: dict, run: dict) -> list[str]:
     return points
 
 
+def _ratio_text(value) -> str:
+    # A level can be folded into Other in one period's fit and not the other.
+    return "n/a" if pd.isna(value) else f"{value:.2f}"
+
+
 def period_display(periods: pd.DataFrame) -> pd.DataFrame:
     if periods.empty:
         return pd.DataFrame(columns=["Input", "First year", "After the first year"])
     return pd.DataFrame(
         {
             "Input": periods["label"],
-            "First year": periods["first_year"].map(lambda value: f"{value:.2f}"),
-            "After the first year": periods["after_first_year"].map(lambda value: f"{value:.2f}"),
+            "First year": periods["first_year"].map(_ratio_text),
+            "After the first year": periods["after_first_year"].map(_ratio_text),
         }
     )

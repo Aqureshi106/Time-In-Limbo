@@ -29,6 +29,10 @@ ANALYSIS_COLUMNS = (
     "filing_date",
 )
 
+# Kept when the table has them, for the outcome-by-court view. They describe
+# how a completed proceeding ended and never change event or duration_days.
+OUTCOME_COLUMNS = ("dec_code", "other_comp", "absentia")
+
 
 @dataclass(frozen=True)
 class Cohort:
@@ -123,7 +127,8 @@ def prepare_cohort(df: pd.DataFrame, as_of=None) -> Cohort:
         raise ValueError(f"Analysis table is missing columns: {', '.join(missing)}")
     as_of, rule_version = _table_provenance(df, as_of)
 
-    work = df.loc[:, list(REQUIRED_COLUMNS)].copy()
+    outcome_columns = [column for column in OUTCOME_COLUMNS if column in df.columns]
+    work = df.loc[:, [*REQUIRED_COLUMNS, *outcome_columns]].copy()
     work["filing_date"] = _day_series(work["filing_date"])
     work["completion_date"] = _day_series(work["completion_date"])
     work["event"] = pd.to_numeric(work["event"], errors="coerce")
@@ -196,7 +201,10 @@ def prepare_cohort(df: pd.DataFrame, as_of=None) -> Cohort:
     data["custody_status"] = _clean_label_series(data["custody_status"], "Missing custody status")
     data["court_code"] = _clean_label_series(data["court_code"], "Missing court")
     data["nationality"] = _clean_label_series(data["nationality"], "Missing nationality")
-    data = data.loc[:, list(ANALYSIS_COLUMNS)].reset_index(drop=True)
+    data["completed"] = data["completion_date"].notna() & (data["completion_date"] <= as_of)
+    for column in outcome_columns:
+        data[column] = data[column].astype("string").str.strip().str.upper().replace("", pd.NA)
+    data = data.loc[:, [*ANALYSIS_COLUMNS, "completed", *outcome_columns]].reset_index(drop=True)
     return Cohort(
         frame=data,
         as_of=as_of,

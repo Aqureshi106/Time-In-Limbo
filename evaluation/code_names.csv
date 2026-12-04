@@ -1,0 +1,624 @@
+field,code,name,share
+language,ABR,ABRON,1.0
+language,ABU,ABURE,1.0
+language,ACC,CUBULCO ACHI,1.0
+language,ACE,ACEH,1.0
+language,ACR,ACHI,1.0
+language,ADA,DANGME,1.0
+language,AFE,AFEMI,1.0
+language,AFR,AFRIKAANS,1.0
+language,AGC,AGUACATECO,1.0
+language,AGH,AGHEM,1.0
+language,AKA,AKAN,0.98
+language,ALB,ALBANIAN,0.986
+language,ALG,ALGERIAN ARABIC,1.0
+language,AMH,AMHARIC,0.699
+language,AMZ,AMUZGO,1.0
+language,ANY,FRENCH,1.0
+language,AR,ARABIC,0.976
+language,ARA,ARAMAIC,1.0
+language,ARM,ARMENIAN,0.969
+language,ARY,"ARABIC, MOROCCAN",0.815
+language,ARZ,"ARABIC, EGYPTIAN",0.874
+language,ASH,ASHANTI,0.833
+language,ASY,ASSYRIAN,1.0
+language,AYH,"ARABIC, HADRAMI SPOKEN",1.0
+language,AYN,"ARABIC, SANAANI SPOKEN",1.0
+language,AYR,"AYMARA, CENTRAL",1.0
+language,AZJ,AZERBAIJANI,0.924
+language,BAA,BENAADIR,1.0
+language,BAG,BANGWA,1.0
+language,BAI,FRENCH,0.667
+language,BAJ,BAJUNI,1.0
+language,BAM,BAMBARA,0.947
+language,BAN,BANDI,1.0
+language,BAU,BALOCHI,1.0
+language,BAV,VENGO,1.0
+language,BEL,BELARUSAN,0.966
+language,BEN,BENGALI,0.992
+language,BER,BERBER,0.966
+language,BET,BETE,0.875
+language,BFD,BAFUT,1.0
+language,BFR,BAZIGAR,1.0
+language,BGC,HARYANVI,0.893
+language,BGJ,BANGOLAN,1.0
+language,BHU,BHUTANESE,1.0
+language,BIB,BISSA,0.825
+language,BMO,BAMBALANG,1.0
+language,BNN,BENIN,1.0
+language,BOS,BOSNIAN,1.0
+language,BR,PORTUGUESE,1.0
+language,BSK,BURUSHASKI,1.0
+language,BSQ,BASSA (LIBERIA),1.0
+language,BUD,NTCHAM,1.0
+language,BUL,BULGARIAN,1.0
+language,BUR,BURMESE,1.0
+language,BXM,"BURIAT, MONGOLIA",1.0
+language,BYV,MEDUMBA,1.0
+language,BZJ,BELIZE KRIOL ENGLISH,0.875
+language,CAA,CH'ORTI',1.0
+language,CAB,GARIFUNA,0.964
+language,CAC,CAKCHIQUEL,0.898
+language,CAM,CAMBODIAN,1.0
+language,CAN,CANTONESE,0.98
+language,CCP,CHAKMA,1.0
+language,CHE,CHECHEN-INGUSH,0.909
+language,CHG,SPANISH,1.0
+language,CHU,"CHUJ, SAN SEBASTIAN COATAN",1.0
+language,CJY,HENAN,1.0
+language,CKB,"KURDISH, CENTRAL (alt name SORANI)",1.0
+language,CNH,"CHIN, HAKA",1.0
+language,CNM,"CHUJ, SAN MATEO IXTATAN",0.952
+language,CO,SPANISH,0.667
+language,COH,CHICHONYI,1.0
+language,COM,COMORIAN,1.0
+language,COR,CORA,1.0
+language,CRE,CREOLE,0.933
+language,CRO,CROATIAN,1.0
+language,CSL,CHINESE SIGN LANGUAGE,1.0
+language,CSN,Colombian Sign Language,1.0
+language,CTD,CHIN TEDIM,1.0
+language,CTU,"CHOL, TUMBALA",1.0
+language,CU,SPANISH,1.0
+language,CV,PORTUGUESE,1.0
+language,CZ,CZECH,1.0
+language,DAG,DAGBANI,0.842
+language,DAN,DANISH,1.0
+language,DAR,DARGWA,1.0
+language,DDN,DENDI,1.0
+language,DGO,DOGRI,1.0
+language,DIN,ENGLISH,1.0
+language,DJE,DJERMA,0.8
+language,DR,ENGLISH,1.0
+language,DUT,DUTCH,1.0
+language,DYO,DYOULA,0.987
+language,DZG,DAZAGA,0.922
+language,DZO,DZONGKHA,1.0
+language,ECS,ECUADORIAN SIGN,1.0
+language,EDO,EDO - BENIN,1.0
+language,ENG,ENGLISH,0.993
+language,ENP,ENPING,1.0
+language,ES,SPANISH,1.0
+language,ESI,EGYPTIAN SIGN,1.0
+language,EST,ESTONIAN,1.0
+language,ETH,ETHIOPIAN SIGN,1.0
+language,ETU,"CAMEROON, EJAGHAM",1.0
+language,EWE,EWE,0.906
+language,FAA,FALAM,1.0
+language,FAE,FARSI - AFGANI - DARI,0.858
+language,FAN,FANG,1.0
+language,FAP,PALOR,1.0
+language,FAT,FANTI,1.0
+language,FLA,FULA,0.965
+language,FON,FON,0.889
+language,FOO,FOO CHOW,0.95
+language,FR,FRENCH,0.985
+language,FUF,FULANI (GUINEA DIALECT),0.97
+language,FUJ,FUJI/FUJIMAN,1.0
+language,FUK,FUKIENESE,1.0
+language,FUL,FULANI,0.914
+language,FUQ,FUQING,0.857
+language,FVR,ARABIC,1.0
+language,GA,GA,0.879
+language,GAN,CHINESE GAN,1.0
+language,GAX,"OROMO, BORANA-ARSI-GUJI",0.5
+language,GBA,GBANDE,1.0
+language,GEG,GHEG,0.958
+language,GEO,GEORGIAN - SOVIET REPUBLIC,0.993
+language,GER,GERMAN,1.0
+language,GEX,GARRE,0.5
+language,GH,ENGLISH,1.0
+language,GIO,GIO-DAN,1.0
+language,GOM,GOANESE KONKANI,0.8
+language,GON,GONJA,0.75
+language,GOU,GOUN,1.0
+language,GQR,GOR (FROM CHAD),0.882
+language,GR,GREEK,1.0
+language,GRM,GOURMANCHEMA,1.0
+language,GSM,GUATELMALAN SIGN LANGUAGE,1.0
+language,GSW,"GERMAN, SWISS",1.0
+language,GT,SPANISH,1.0
+language,GUC,WAYUU,1.0
+language,GUG,"GUARANI, PARAGUAYAN",0.907
+language,GUJ,GUJARATI,0.962
+language,GUN,GUN-GBE,1.0
+language,GUR,FAREFARE,0.667
+language,GYN,GUYANESE CREOLE ENGLISH,1.0
+language,HAI,HAIYIN,1.0
+language,HAK,HAKKA,1.0
+language,HAN,HAINAN,1.0
+language,HAR,HARARI,1.0
+language,HAS,HASSANIYA,0.839
+language,HAU,HAUSA,0.927
+language,HAZ,FARSI - AFGANI - DARI,0.5
+language,HCH,HUICHOL,0.5
+language,HDS,HONDURAN SIGN LANGUAGE,1.0
+language,HEB,HEBREW,1.0
+language,HIL,HILIGAYNON,1.0
+language,HIN,HINDI,0.959
+language,HNK,HINDKO,1.0
+language,HNN,HUNAN,0.75
+language,HOK,HOKKIEN,1.0
+language,HSN,"XIANG ( ALT NAMES: HSIANG, HUNAN)",1.0
+language,HUN,HUNGARIAN,1.0
+language,IBB,IBIBIO,1.0
+language,IBO,IGBO/IBO,0.932
+language,IFA,FARSI-IRANIAN-PERSIAN,0.83
+language,IGB,EBIRA,1.0
+language,IGL,IGALA,1.0
+language,IKA,IKA,1.0
+language,IND,INDONESIAN,1.0
+language,ING,INGUSH,1.0
+language,INS,INDIAN SIGN LANGUAGE,1.0
+language,ISH,ISHAN,1.0
+language,ISO,ISOKO,1.0
+language,IT,ITALIAN,1.0
+language,IUK,IN ABSENTIA/UNKNOWN,1.0
+language,IXL,IXIL,0.929
+language,JAC,"JACALTECO, EASTERN",1.0
+language,JAI,"JACALTECO, WESTERN (POPTI)",0.75
+language,JAM,Jamaican Creole English,0.966
+language,JIV,Shuar,0.909
+language,JM,ENGLISH,1.0
+language,JOL,DYOLA (JOLA),0.963
+language,JOS,JORDANIAN SIGN LANGUAGE,1.0
+language,JPN,JAPANESE,1.0
+language,KAC,KACHIN,1.0
+language,KAR,RUSSIAN,0.667
+language,KAS,KASHMIRI,1.0
+language,KAZ,KAZAKH,0.939
+language,KBP,KABIYE,1.0
+language,KDH,KOTOKOLI,0.95
+language,KEK,KEKCHI,0.93
+language,KFR,KACCHI,1.0
+language,KGA,KOYAGA,0.75
+language,KHA,KHAM,1.0
+language,KIG,KIRGHIZ,0.855
+language,KIK,KIKUYA,1.0
+language,KIN,KINYARWANDA,0.714
+language,KIR,KIRIBAT,0.933
+language,KIT,KITUBA,1.0
+language,KJL,"KHAM, WESTERN PARBATE",1.0
+language,KNG,KONGO,1.0
+language,KNJ,SPANISH,0.667
+language,KNK,KONKANI,0.842
+language,KNN,KANNADA,1.0
+language,KNU,KANURI,0.75
+language,KON,KONJOBAL,0.545
+language,KOR,KOREAN,0.991
+language,KOT,LAGWAN,0.814
+language,KPE,KPELLE,1.0
+language,KRI,KRIO,0.945
+language,KRU,KRU,1.0
+language,KSS,"KISI, SOUTHERN (LIBERIA)",1.0
+language,KUD,KURDISH,0.899
+language,KUR,KURMANJI,0.714
+language,KUS,KUSSAL,1.0
+language,KWY,KIKONGO,1.0
+language,LAO,LAO,1.0
+language,LAT,LATVIAN,1.0
+language,LEB,LEBANESE,0.833
+language,LIN,LINGALA,0.562
+language,LIR,LIBERIAN,1.0
+language,LIT,LITHUANIAN,1.0
+language,LKR,PARI,1.0
+language,LNG,LIN GAO,1.0
+language,LOM,LOMA,1.0
+language,LRL,LARI,1.0
+language,LSM,SAAMIA,1.0
+language,LUG,LUGANDA,1.0
+language,MAC,MACEDONIAN,1.0
+language,MAD,MANDINGO,0.871
+language,MAL,MALAYALAM/INDIAN,0.97
+language,MAM,MAM,0.952
+language,MAN,MANDARIN,0.997
+language,MAR,MARATHI,0.938
+language,MAY,MALAY,1.0
+language,MBO,Mbo,1.0
+language,MDE,MABA (CHAD),1.0
+language,MEH,"MIXTEC, SOUTHWESTERN TLAXIACO",1.0
+language,MEN,MENDE,1.0
+language,MFQ,MOBA,1.0
+language,MFZ,MAABAN,1.0
+language,MGP,"MAGAR, EASTERN",1.0
+language,MHI,MADI,1.0
+language,MIE,MIEN,1.0
+language,MIN,MINNAN,1.0
+language,MIS,MISKITO,0.833
+language,MIX,MIXTECO,0.915
+language,MKE,MALINKE,0.939
+language,MKO,MANDINKO,0.9
+language,MKU,"MANINKA, KONYANKA",0.6
+language,MLT,MALTESE,1.0
+language,MNA,FRENCH,0.5
+language,MND,MANDINKA,0.962
+language,MNE,NABA,1.0
+language,MNG,MINGRELIAN,1.0
+language,MNI,MANINKA,0.923
+language,MNK,MUNKUKUTUBA,0.667
+language,MNO,MANO,1.0
+language,MNT,MONTENEGRIN,1.0
+language,MON,MONGOLIAN,1.0
+language,MOP,"MAYA, MOPAN",0.667
+language,MOR,MORE-MOSHEY,0.901
+language,MOS,MOSSI,0.93
+language,MRD,"MAGAR, WESTERN",1.0
+language,MSA,MASALIT,0.75
+language,MUL,MULTANI,1.0
+language,MUN,MUONG,1.0
+language,MX,ENGLISH,1.0
+language,MXP,"MIXE, TLAHUITOLTEPEC",1.0
+language,MXV,"MIXTEC, METLATONOC",1.0
+language,NAH,NAHUATL,1.0
+language,NDF,NDEBELE,1.0
+language,NEP,NEPALI,0.991
+language,NEW,NEWARI,1.0
+language,NGI,NGIE,1.0
+language,NGU,"NAHUATL, GUERRERO",1.0
+language,NQG,"NAGO, SOUTHERN",1.0
+language,NSP,NEPALESE SIGN LANGUAGE,1.0
+language,NWE,NGWE,1.0
+language,NYA,NYANJA,1.0
+language,NZE,NZEMA,1.0
+language,ORO,AMHARIC,0.5
+language,OTN,OTOMI TENANGO,0.5
+language,PAP,PAPIAMENTO,1.0
+language,PCM,"PIDGIN, NIGERIAN",0.8
+language,PHR,PAHARI-POTWARI,1.0
+language,PI,PALAUAN,1.0
+language,PIG,ENGLISH,0.465
+language,PNB,"PUNJABI, WESTERN",0.833
+language,POH,POQOMCHI,1.0
+language,POL,POLISH,1.0
+language,POR,PORTUGUESE,0.991
+language,POU,PULAAR,0.949
+language,POV,CRIOLU UPPER GUINEA,1.0
+language,PSR,PORTUGUESE SIGN LANGUAGE,1.0
+language,PTS,GUIANESE CREOLE FRENCH (PATOIS),1.0
+language,PUN,PUNJABI,0.953
+language,PUS,PASHTO,0.919
+language,PXM,"MIXE, QUETZALTEPEC",1.0
+language,QAC,QUICHE-ACHI,1.0
+language,QCH,QUECHUA,0.909
+language,QUG,"QUICHUA, CHIMBORAZO HIGHLAND",0.796
+language,QUI,QUICHE,0.897
+language,QXL,"QUICHUA, SALASACA HIGHLAND",0.859
+language,QXR,"QUICHUA, CANAR HIGHLAND",0.911
+language,RAB,RABINAL - ACHI,0.8
+language,RMN,"ROMANI, BALKAN",1.0
+language,RMY,ROMANY (GYPSY),0.95
+language,ROM,ROMANIAN-MOLDOVAN,0.954
+language,RSI,RUSSIAN SIGN LANGUAGE,1.0
+language,RUN,RUNYAWANA,1.0
+language,RUP,"ROMANIAN, MACEDO",0.968
+language,RUS,RUSSIAN,0.985
+language,RWA,RWANDA,1.0
+language,SAH,YAKUT,0.6
+language,SAJ,SANGO,1.0
+language,SAR,SARAHULE,1.0
+language,SC,SERBO-CROATIAN,1.0
+language,SCL,SHINA,1.0
+language,SCR,SHERPA,1.0
+language,SEF,SENOUFO,1.0
+language,SER,SERBIAN,0.987
+language,SES,SERER-SINE,0.824
+language,SGH,SHUGHNI,0.776
+language,SHA,SHANGHAI,1.0
+language,SHI,TACHELHIT,1.0
+language,SHK,SHILLUK,1.0
+language,SHN,SHONA,1.0
+language,SHO,SAHO,1.0
+language,SHU,"ARABIC, CHADIAN SPOKEN",0.929
+language,SIG,SIGN LANGUAGE--AMERICAN,1.0
+language,SIL,SISAALA TUMULUNG,1.0
+language,SIN,SINHALESE,0.984
+language,SJN,SHAN,1.0
+language,SKR,SARAIKI,1.0
+language,SLO,SLOVAK,1.0
+language,SLV,SLOVENIAN,1.0
+language,SND,SINDHI,1.0
+language,SNG,SONGHAY,1.0
+language,SOK,SONINKE,0.953
+language,SOM,SOMALI,0.913
+language,SOT,SOTHO,1.0
+language,SP,SPANISH,1.0
+language,SPS,SPANISH--SIGN LANGUAGE,0.976
+language,SRI,SRI LANKAN MALAY,1.0
+language,SRN,SRANAN TONGO,1.0
+language,SUD,SUDANESE,0.867
+language,SUS,SUSU,0.88
+language,SWA,SWAHILI - ENGLISH,0.92
+language,SWE,SWEDISH,1.0
+language,SWF,SWAHILI-FRENCH,1.0
+language,SWZ,SWAZI (ESWATINI),1.0
+language,SYL,SYLHETI,0.923
+language,TAG,TAGALOG,1.0
+language,TAM,TAMIL,0.976
+language,TAT,TATAR,1.0
+language,TCH,TCHAMBA,1.0
+language,TCP,"CHIN, TAWR",1.0
+language,TEL,TELUGU,1.0
+language,TGK,TAJIKI,0.921
+language,TGR,TIGRE,1.0
+language,TH,THAI,1.0
+language,THL,"THARU, DANGAURA",1.0
+language,TIB,TIBETAN,0.994
+language,TIG,TIGRIGNA - ERITREAN,0.745
+language,TKN,TURKMEN,0.943
+language,TMA,TAMA,1.0
+language,TMN,TEMNE,1.0
+language,TMZ,TAMAZIGHT,0.953
+language,TOI,TAISHAN,1.0
+language,TOJ,TOJOLABAL,1.0
+language,TON,TONGAN,1.0
+language,TOS,TOSK,1.0
+language,TPX,"TLAPANEC, ACATEPEC",1.0
+language,TRI,SPANISH,0.591
+language,TRK,TRUKESE,1.0
+language,TU,TURKISH,0.986
+language,TUQ,ENGLISH,1.0
+language,TWI,TWI,0.903
+language,TWN,TAIWANESE,1.0
+language,TZH,"TZELTAL, OXCHUC",1.0
+language,TZO,TZOTZIL,1.0
+language,TZT,TZUTUJIL,1.0
+language,UIG,UIGUR,0.75
+language,UK,UKRAINIAN,0.997
+language,UNK,UNKNOWN LANGUAGE,1.0
+language,UR,URDU,0.983
+language,URH,URHOBO,1.0
+language,UZB,UZBEK,0.985
+language,VAI,VAI,1.0
+language,VIE,VIETNAMESE,0.999
+language,WBL,WAKHI,1.0
+language,WCI,WACI GBE,1.0
+language,WEN,WENZHOU,1.0
+language,WLF,WOLOF,0.968
+language,WUU,WU CHINESE,0.99
+language,XOG,LUSOGA,1.0
+language,YID,YIDDISH,1.0
+language,YOR,YORUBA,0.99
+language,ZAG,ZAGHAWA,0.892
+language,ZAP,ZAPOTECO,1.0
+language,ZAR,ZARMA,0.917
+language,ZOC,"ZOQUE, COPAINALA",1.0
+language,ZUL,ZULU,1.0
+language,ZYP,"CHIN, ZYPHE",1.0
+language,b6,KANEMBU,0.286
+nationality,??,UNKNOWN NATIONALITY,1.0
+nationality,AB,ARUBA,1.0
+nationality,AC,ANTIGUA AND BARBUDA,0.96
+nationality,AF,AFGHANISTAN,0.999
+nationality,AG,ALGERIA,1.0
+nationality,AL,ALBANIA,0.999
+nationality,AM,ARMENIA,1.0
+nationality,AN,ANDORRA,1.0
+nationality,AO,ANGOLA,0.998
+nationality,AR,ARGENTINA,0.989
+nationality,AS,AUSTRALIA,0.957
+nationality,AU,AUSTRIA,1.0
+nationality,AV,ANGUILLA,1.0
+nationality,AZ,AZERBAIJAN,0.995
+nationality,BA,BAHRAIN,1.0
+nationality,BB,BARBADOS,1.0
+nationality,BC,BOTSWANA,1.0
+nationality,BD,BERMUDA,1.0
+nationality,BE,BELGIUM,1.0
+nationality,BF,BAHAMAS,1.0
+nationality,BG,BANGLADESH,0.98
+nationality,BH,BELIZE,0.96
+nationality,BI,BOSNIA-HERZEGOVINA,1.0
+nationality,BL,BOLIVIA,0.98
+nationality,BM,BURMA (MYANMAR),0.994
+nationality,BN,BENIN,0.996
+nationality,BO,BURKINA FASO,0.973
+nationality,BR,BRAZIL,0.997
+nationality,BS,BYELORUSSIA (BELARUS),1.0
+nationality,BT,BHUTAN,1.0
+nationality,BU,BULGARIA,0.917
+nationality,BW,BRITISH WEST INDIES,1.0
+nationality,BY,BURUNDI,1.0
+nationality,BZ,BELARUS,0.965
+nationality,CA,CANADA,1.0
+nationality,CC,CAMBODIA,1.0
+nationality,CD,CHAD,0.987
+nationality,CE,SRI LANKA,0.996
+nationality,CF,CONGO,0.929
+nationality,CG,ZAIRE,1.0
+nationality,CH,CHINA,0.994
+nationality,CI,CHILE,0.988
+nationality,CJ,CAYMAN ISLANDS,1.0
+nationality,CK,COCOS ISLAND,1.0
+nationality,CM,CAMEROON,1.0
+nationality,CN,COMORO ISLANDS,1.0
+nationality,CO,COLOMBIA,0.999
+nationality,CR,CZECH REPUBLIC,1.0
+nationality,CS,COSTA RICA,0.985
+nationality,CT,CENTRAL AFRICAN REPUBLIC,1.0
+nationality,CU,CUBA,0.999
+nationality,CV,CAPE VERDE,1.0
+nationality,CX,CROATIA,1.0
+nationality,CY,CYPRUS,1.0
+nationality,CZ,Former Countries,0.5
+nationality,DA,DENMARK,1.0
+nationality,DC,DEMOCRATIC REPUBLIC OF CONGO,0.896
+nationality,DJ,DJIBOUTI,1.0
+nationality,DM,PEOPLE'S REPUBLIC OF BENIN,1.0
+nationality,DO,DOMINICA,0.999
+nationality,DR,DOMINICAN REPUBLIC,0.966
+nationality,EC,ECUADOR,0.999
+nationality,EG,EGYPT,1.0
+nationality,EI,IRELAND,0.987
+nationality,EK,EQUATORIAL GUINEA,1.0
+nationality,EO,ESTONIA,1.0
+nationality,ER,ERITREA,1.0
+nationality,ES,EL SALVADOR,0.997
+nationality,ET,ETHIOPIA,1.0
+nationality,FA,HAITI,1.0
+nationality,FG,FRENCH GUIANA,0.924
+nationality,FI,FINLAND,1.0
+nationality,FJ,FIJI,1.0
+nationality,FO,GUINEA,1.0
+nationality,FP,GUINEA,1.0
+nationality,FR,FRANCE,0.983
+nationality,GA,GAMBIA,0.999
+nationality,GB,GABON,1.0
+nationality,GE,GERMANY,0.997
+nationality,GH,GHANA,0.999
+nationality,GI,GIBRALTAR,1.0
+nationality,GJ,GRENADA,1.0
+nationality,GL,GREENLAND,1.0
+nationality,GO,GEORGIA,0.946
+nationality,GP,GUADELOUPE,1.0
+nationality,GR,GREECE,1.0
+nationality,GT,GUATEMALA,0.998
+nationality,GV,GUINEA,0.998
+nationality,GY,GUYANA,0.998
+nationality,HA,HAITI,0.996
+nationality,HK,HONG KONG,1.0
+nationality,HL,HOLLAND,1.0
+nationality,HM,HEARD AND MCDONALD ISLANDS,1.0
+nationality,HO,HONDURAS,0.998
+nationality,HU,HUNGARY,1.0
+nationality,ID,INDONESIA,0.995
+nationality,IN,INDIA,0.999
+nationality,IR,IRAN,1.0
+nationality,IS,ISRAEL,0.99
+nationality,IT,ITALY,1.0
+nationality,IU,IN ABSENTIA/UNKNOWN,1.0
+nationality,IV,IVORY COAST (COTE D'IVOIRE),0.967
+nationality,IZ,IRAQ,1.0
+nationality,JA,JAPAN,1.0
+nationality,JM,JAMAICA,1.0
+nationality,JO,JORDAN,1.0
+nationality,KE,KENYA,1.0
+nationality,KG,KIRGHIZIA (KYRGYZSTAN),0.991
+nationality,KS,SOUTH KOREA,0.992
+nationality,KT,CHRISTMAS ISLANDS,1.0
+nationality,KU,KUWAIT,1.0
+nationality,KV,KOSOVO,0.957
+nationality,KZ,KAZAKHSTAN,0.994
+nationality,LA,LAOS,1.0
+nationality,LE,LEBANON,1.0
+nationality,LH,LITHUANIA,1.0
+nationality,LI,LIBERIA,1.0
+nationality,LV,LATVIA,1.0
+nationality,LY,LIBYA,1.0
+nationality,MA,MADAGASCAR,1.0
+nationality,MB,MARTINIQUE,1.0
+nationality,MC,MACAU,1.0
+nationality,MD,MOLDAVIA (MOLDOVA),0.992
+nationality,MG,MONGOLIA,1.0
+nationality,MI,MALAWI,1.0
+nationality,MJ,MONTENEGRO,0.985
+nationality,ML,MALI,0.996
+nationality,MM,MACEDONIA,1.0
+nationality,MN,MONACO,1.0
+nationality,MO,MOROCCO,0.995
+nationality,MP,MAURITIUS,1.0
+nationality,MQ,MIDWAY ISLANDS,1.0
+nationality,MR,MAURITANIA,0.999
+nationality,MT,MALTA,1.0
+nationality,MU,OMAN,1.0
+nationality,MV,MALDIVES,1.0
+nationality,MX,MEXICO,0.998
+nationality,MY,MALAYSIA,1.0
+nationality,MZ,MOZAMBIQUE,1.0
+nationality,NC,NEW CALEDONIA,1.0
+nationality,NE,NIUE,1.0
+nationality,NG,NIGER,0.971
+nationality,NH,VANUATU,1.0
+nationality,NI,NIGERIA,0.982
+nationality,NL,NETHERLANDS,1.0
+nationality,NN,NO NATIONALITY,1.0
+nationality,NO,NORWAY,1.0
+nationality,NP,NEPAL,0.998
+nationality,NS,SURINAME,1.0
+nationality,NU,NICARAGUA,0.997
+nationality,NZ,NEW ZEALAND,1.0
+nationality,PA,PARAGUAY,0.999
+nationality,PC,GUINEA,1.0
+nationality,PE,PERU,0.998
+nationality,PK,PAKISTAN,0.997
+nationality,PL,POLAND,1.0
+nationality,PM,PANAMA,0.99
+nationality,PN,PALESTINE,0.81
+nationality,PO,PORTUGAL,1.0
+nationality,PP,PAPUA NEW GUINEA,1.0
+nationality,PU,GUINEA BISSAU,0.975
+nationality,QA,QATAR,1.0
+nationality,RE,REUNIOUN,1.0
+nationality,RM,THE REPUBLIC OF THE MARSHALL ISLANDS,1.0
+nationality,RO,ROMANIA,1.0
+nationality,RP,PHILIPPINES,1.0
+nationality,RS,SERBIA,0.97
+nationality,RU,RUSSIA,0.996
+nationality,RW,RWANDA,1.0
+nationality,SA,SAUDI ARABIA,1.0
+nationality,SC,ST. CHRISTOPHER-NEVIS,1.0
+nationality,SF,SOUTH AFRICA,0.975
+nationality,SG,SENEGAL,0.977
+nationality,SK,"ST. KITTS, WEST INDIES",1.0
+nationality,SL,SIERRA LEONE,0.959
+nationality,SN,SINGAPORE,1.0
+nationality,SO,SOMALIA,0.986
+nationality,SP,SPAIN,0.972
+nationality,SR,SLOVAK REPUBLIC,0.933
+nationality,SS,STATELESS - ALIEN UNABLE TO NAME A COUNTRY,1.0
+nationality,ST,ST. LUCIA,1.0
+nationality,SU,SUDAN,0.995
+nationality,SV,SLOVENIA,1.0
+nationality,SW,SWEDEN,0.875
+nationality,SY,SYRIA,1.0
+nationality,SZ,SWITZERLAND,1.0
+nationality,TA,TAJIKISTAN (TADZHIK),0.986
+nationality,TC,UNITED ARAB EMIRATES,1.0
+nationality,TD,TRINIDAD AND TOBAGO,0.996
+nationality,TH,THAILAND,1.0
+nationality,TM,EAST TIMOR,1.0
+nationality,TO,TOGO,1.0
+nationality,TR,TURKMENISTAN,0.998
+nationality,TS,TUNISIA,1.0
+nationality,TU,TURKIYE,0.969
+nationality,TW,TAIWAN,0.967
+nationality,TZ,TANZANIA,1.0
+nationality,UE,UKRAINE,0.988
+nationality,UG,UGANDA,0.939
+nationality,UK,UNITED KINGDOM,0.994
+nationality,UN,UNKNOWN NATIONALITY,0.994
+nationality,UV,UPPER VOLTA,1.0
+nationality,UY,URUGUAY,0.956
+nationality,UZ,UZBEKISTAN,0.989
+nationality,VC,ST. VINCENT AND THE GRENADINES,0.985
+nationality,VE,VENEZUELA,0.998
+nationality,VI,BRITISH VIRGIN ISLANDS,1.0
+nationality,VM,VIETNAM,1.0
+nationality,WA,NAMIBIA,1.0
+nationality,WI,WESTERN SAHARA,0.894
+nationality,WZ,SWAZILAND,1.0
+nationality,XS,SOUTH SUDAN,1.0
+nationality,YE,YEMEN,1.0
+nationality,YS,Former Countries,1.0
+nationality,ZA,ZAMBIA,1.0
+nationality,ZI,ZIMBABWE,1.0
+nationality,b6,FRENCH SOUTHERN AND ANTARCTIC LANDS,1.0

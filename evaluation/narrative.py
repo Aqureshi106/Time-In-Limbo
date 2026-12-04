@@ -105,3 +105,36 @@ def median_note(window: int = RESTRICTED_MEAN_DAYS) -> str:
         "proceedings for as long as they were followed. It is not the average total length, which "
         "the data cannot give yet. It is left blank when a group was not followed for the full window."
     )
+
+
+def filing_year_sentence(table: pd.DataFrame, horizon: int = 365) -> str | None:
+    """Share still open at `horizon` days, by filing year. A description, not a forecast."""
+
+    column = f"still_open_at_{horizon}"
+    if table.empty or column not in table.columns or len(table) < 2:
+        return None
+    values = [
+        f"{row[column]:.0%} of {row['label']} filings"
+        for _, row in table.iterrows()
+        if row[column] is not None and not pd.isna(row[column])
+    ]
+    if len(values) < 2:
+        return None
+    first, last = table.iloc[0], table.iloc[-1]
+    change = last[column] - first[column]
+    if abs(change) < 0.02:
+        trend = f"about the same for {last['label']} filings as for {first['label']} filings"
+    elif change > 0:
+        trend = (
+            f"higher for {last['label']} filings than for {first['label']} filings, "
+            "so later cohorts were waiting longer at the same point"
+        )
+    else:
+        trend = (
+            f"lower for {last['label']} filings than for {first['label']} filings, "
+            "so later cohorts were decided sooner at the same point"
+        )
+    return (
+        f"{horizon} days after filing, " + ", ".join(values[:-1]) + f" and {values[-1]} were still open. "
+        f"The share still open is {trend}."
+    )

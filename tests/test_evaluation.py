@@ -472,6 +472,8 @@ def test_streamlit_dashboard_renders_all_pages(tmp_path: Path, monkeypatch):
         ("page_groups", "Duration by group"),
         ("page_nationality", "Nationality"),
         ("page_baselines", "Baseline check on later filings"),
+        ("page_filing_year", "Duration by filing year"),
+        ("page_outcomes", "How cases end, by court"),
     ):
         runner = tmp_path / f"run_{page_name}.py"
         runner.write_text(
@@ -775,3 +777,106 @@ def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch
     assert "Same city, very different waits" in headers
     assert "Cases with an attorney wait longer" in headers
     assert "Do these effects hold over time?" in headers
+
+
+def test_code_names_map_codes_and_pass_unknown_names_through():
+    from evaluation.code_names import build_lookup, code_name, display_name
+    from evaluation.model_results import covariate_label, reference_sentence
+
+    raw = pd.DataFrame(
+        {"proceeding_id": ["1", "2", "3", "4"], "nationality": ["EC", "EC", "EC", "DC"], "language": ["SP"] * 4}
+    )
+    named = pd.DataFrame(
+        {
+            "proceeding_id": ["1", "2", "3", "4"],
+            "nationality": ["ECUADOR", "ECUADOR", "PERU", "DEMOCRATIC REPUBLIC OF CONGO"],
+            "language": ["SPANISH"] * 4,
+        }
+    )
+    lookup = build_lookup(raw, named).set_index(["field", "code"])
+    assert lookup.loc[("nationality", "EC"), "name"] == "ECUADOR"
+    assert lookup.loc[("nationality", "EC"), "share"] == pytest.approx(0.667, abs=0.001)
+    assert display_name("DEMOCRATIC REPUBLIC OF CONGO") == "Democratic Republic of Congo"
+    assert display_name("Jamaican Creole English") == "Jamaican Creole English"
+    # The saved lookup labels the model's codes.
+    assert code_name("nationality", "EC") == "Ecuador"
+    assert code_name("language", "SP") == "Spanish"
+    assert covariate_label("nationality=EC") == "Nationality: Ecuador"
+    assert covariate_label("language=SP") == "Language: Spanish"
+    assert covariate_label("nationality=GUATEMALA") == "Nationality: Guatemala"
+    sentence = reference_sentence({"references": {"nationality": "MX", "language": "SP"}})
+    assert "nationality Mexico" in sentence and "language Spanish" in sentence
+
+
+def test_filing_year_curves_keep_only_years_followed_a_full_year():
+    from evaluation.summarize import filing_year_groups
+
+    rows = []
+    pid = 1
+    for year, completion in (("2022", "2022-09-01"), ("2023", None), ("2024", None)):
+        for _ in range(60):
+            rows.append(_row(pid, "Never Detained", "NYC", f"{year}-03-01", completion, as_of="2025-06-30"))
+            pid += 1
+    cohort = prepare_cohort(pd.DataFrame(rows), as_of="2025-06-30")
+    table, curves, omitted, left_out = filing_year_groups(cohort.frame, cohort.as_of, min_group_size=50)
+    assert table["label"].tolist() == ["2022", "2023"]
+    assert left_out == [2024]
+    assert omitted == 0
+    assert set(curves["label"]) == {"2022", "2023"}
+    assert table.loc[table["label"] == "2022", "still_open_at_365"].item() == 0
+    assert table.loc[table["label"] == "2023", "still_open_at_365"].item() == 1
+
+    from evaluation.narrative import filing_year_sentence
+
+    sentence = filing_year_sentence(table)
+    assert "0% of 2022 filings and 100% of 2023 filings" in sentence
+    assert "waiting longer" in sentence
+
+
+def test_outcomes_by_court_split_absentia_and_hide_small_cells():
+    from evaluation.outcomes import ABSENTIA, absentia_sentence, classify_outcome, outcomes_by_court
+
+    def rows(court, count, dec, other, absentia, completion="2024-06-01"):
+        return [
+            {**_row(i, "Never Detained", court, "2024-01-01", completion, as_of="2025-01-01"),
+             "dec_code": dec, "other_comp": other, "absentia": absentia}
+            for i in range(count)
+        ]
+
+    frame = pd.DataFrame(
+        rows("NYC", 60, "X", None, "Y")
+        + rows("NYC", 55, "X", None, "N")
+        + rows("NYC", 51, None, "C", None)
+        + rows("NYC", 3, "R", None, "N")
+        + rows("NYC", 40, None, None, None, completion=None)
+        + rows("NYB", 70, "X", None, "Y")
+        + rows("NYB", 80, "U", None, "N")
+    )
+    frame["proceeding_id"] = range(len(frame))
+    cohort = prepare_cohort(frame, as_of="2025-01-01")
+    assert classify_outcome(cohort.frame.loc[cohort.frame["completed"]]).value_counts()[ABSENTIA] == 130
+    shares, summary, suppressed = outcomes_by_court(cohort.frame, min_group_size=50)
+    nyc = shares.loc[shares["court"] == "NYC"].set_index("outcome")
+    # Pending cases are not completed; the 3 relief grants are under the floor and hidden.
+    assert nyc.loc[ABSENTIA, "share"] == pytest.approx(60 / 169)
+    assert "Other judge decision (relief, termination, other)" not in nyc.index
+    assert suppressed == 1
+    by_court = summary.set_index("court")
+    assert by_court.loc["NYC", "absentia_share_of_removals"] == pytest.approx(60 / 115)
+    assert by_court.loc["NYB", "absentia_share_of_completed"] == pytest.approx(70 / 150)
+    assert "130 of 185 removal orders (70%)" in absentia_sentence(summary)
+
+    no_codes, _summary, _ = outcomes_by_court(prepare_cohort(frame.drop(columns=["dec_code"])).frame)
+    assert no_codes.empty
+
+
+def test_report_html_has_filing_year_and_outcome_sections(tmp_path: Path):
+    frame = _pattern_frame()
+    frame["dec_code"] = "X"
+    frame["other_comp"] = None
+    frame["absentia"] = "Y"
+    report = build_report(frame, cutoff="2025-01-01", min_group_size=5)
+    page = render_html(report)
+    assert "Duration by filing year" in page
+    assert "How cases end, by court" in page
+    assert "removal orders" in page

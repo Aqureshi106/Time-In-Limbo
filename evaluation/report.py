@@ -10,7 +10,7 @@ from pathlib import Path
 import pandas as pd
 
 from evaluation.baselines import KaplanMeierBaseline
-from evaluation.charts import calibration_figure, km_figure, still_open_bars
+from evaluation.charts import calibration_figure, km_figure, outcome_bars, still_open_bars
 from evaluation.cohort import prepare_cohort, time_split
 from evaluation.constants import (
     ANALYSIS_CSV,
@@ -25,12 +25,14 @@ from evaluation.metrics import c_index, calibration_table, completed_mae, horizo
 from evaluation.narrative import (
     custody_comparison,
     event_rule_sentence,
+    filing_year_sentence,
     largest_gap_sentence,
     median_note,
     omission_sentence,
     skipped_horizon_sentence,
 )
-from evaluation.summarize import chart_curves, describe_groups, group_label
+from evaluation.outcomes import OUTCOME_ORDER, absentia_sentence, outcomes_by_court
+from evaluation.summarize import chart_curves, describe_groups, filing_year_groups, group_label
 
 BASELINE_NAMES = (
     (None, "overall"),
@@ -54,6 +56,10 @@ def build_report(
     nationality_table, nationality_curves, nationality_omitted = describe_groups(
         cohort.frame, "nationality", min_group_size
     )
+    year_table, year_curves, year_omitted, years_left_out = filing_year_groups(
+        cohort.frame, cohort.as_of, min_group_size
+    )
+    outcome_shares, outcome_summary, outcomes_suppressed = outcomes_by_court(cohort.frame, min_group_size)
 
     metric_rows = []
     calibration_frames = []
@@ -116,6 +122,15 @@ def build_report(
         "nationality_table": nationality_table,
         "nationality_curves": nationality_curves,
         "nationality_omitted": nationality_omitted,
+        "year_table": year_table,
+        "year_curves": year_curves,
+        "year_omitted": year_omitted,
+        "years_left_out": years_left_out,
+        "year_sentence": filing_year_sentence(year_table),
+        "outcome_shares": outcome_shares,
+        "outcome_summary": outcome_summary,
+        "outcomes_suppressed": outcomes_suppressed,
+        "absentia_sentence": absentia_sentence(outcome_summary),
         "baseline_metrics": pd.DataFrame(metric_rows),
         "calibration": calibration,
         "skipped_horizons": list(skipped),
@@ -152,6 +167,9 @@ def metrics_payload(report: dict) -> dict:
             "court_omitted",
             "custody_omitted",
             "nationality_omitted",
+            "year_omitted",
+            "years_left_out",
+            "outcomes_suppressed",
             "skipped_horizons",
             "notes",
         )
@@ -159,6 +177,9 @@ def metrics_payload(report: dict) -> dict:
     payload["court_table"] = _records(report["court_table"])
     payload["custody_table"] = _records(report["custody_table"])
     payload["nationality_table"] = _records(report["nationality_table"])
+    payload["year_table"] = _records(report["year_table"])
+    payload["outcome_shares"] = _records(report["outcome_shares"])
+    payload["outcome_summary"] = _records(report["outcome_summary"])
     payload["baseline_metrics"] = _records(report["baseline_metrics"])
     payload["calibration"] = _records(report["calibration"])
     return payload
@@ -210,6 +231,66 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
         }
     )
     return show
+
+
+def year_intro(report: dict) -> str:
+    left_out = report["years_left_out"]
+    skipped = (
+        f" Filings from {', '.join(str(year) for year in left_out)} are left out: some of them were "
+        f"followed for less than {min(HORIZONS)} days, so their curves would not be comparable yet."
+        if left_out
+        else ""
+    )
+    return (
+        "Each line follows every proceeding filed in one calendar year, from its filing day. "
+        "A line that stays higher means that year's cases waited longer for a decision. "
+        f"Every year shown was followed for at least {min(HORIZONS)} days, so the "
+        f"{min(HORIZONS)}-day column compares like with like. Later columns lean on the "
+        f"earlier filings of the most recent year.{skipped}"
+    )
+
+
+YEAR_CAVEAT = (
+    "These are raw curves. The mix of courts, custody and representation changed from year to year, "
+    "so part of a difference between years comes from who was filed where. Proceedings that moved to "
+    "another court count as still open here, like everywhere else on these pages."
+)
+
+OUTCOME_INTRO = (
+    "A court that closes cases quickly is not necessarily more efficient. A removal order issued in "
+    "absentia, when the person does not appear, ends a case at the first missed hearing. This chart "
+    "shows how every proceeding a court completed by the analysis date ended, including proceedings "
+    "that moved to another court. Read it next to the duration curves by court."
+)
+
+
+def outcome_table(shares: pd.DataFrame) -> pd.DataFrame:
+    columns = ["Court", *OUTCOME_ORDER]
+    if shares.empty:
+        return pd.DataFrame(columns=columns)
+    wide = shares.pivot(index="label", columns="outcome", values="share")
+    counts = shares.pivot(index="label", columns="outcome", values="n")
+    courts = list(dict.fromkeys(shares["label"]))
+    rows = []
+    for court in courts:
+        row = {"Court": court}
+        for outcome in OUTCOME_ORDER:
+            value = wide.at[court, outcome] if outcome in wide.columns else None
+            row[outcome] = (
+                "Not shown" if value is None or pd.isna(value)
+                else f"{value:.0%} ({int(counts.at[court, outcome]):,})"
+            )
+        rows.append(row)
+    return pd.DataFrame(rows, columns=columns)
+
+
+def suppressed_sentence(count: int, min_group_size: int) -> str:
+    """"Not shown" in the table means no cases, or a cell under the floor."""
+
+    if count == 0:
+        return ""
+    noun = "cell was" if count == 1 else "cells were"
+    return f"{count} court-outcome {noun} under {min_group_size} proceedings and {'is' if count == 1 else 'are'} not shown."
 
 
 def _table_html(table: pd.DataFrame) -> str:
@@ -328,6 +409,20 @@ def render_html(report: dict) -> str:
         )
         + _table_html(_display_table(report["nationality_table"]))
     )
+    year_body = (
+        f"<p>{html.escape(year_intro(report))}</p>"
+        + (f"<p>{html.escape(report['year_sentence'])}</p>" if report["year_sentence"] else "")
+        + f"<p>{html.escape(YEAR_CAVEAT)}</p>"
+        + take_figure(km_figure(report["year_curves"], "Share still open, by filing year"))
+        + _table_html(_display_table(report["year_table"]))
+    )
+    outcome_body = (
+        f"<p>{html.escape(OUTCOME_INTRO)}</p>"
+        + (f"<p>{html.escape(report['absentia_sentence'])}</p>" if report["absentia_sentence"] else "")
+        + f"<p>{html.escape(suppressed_sentence(report['outcomes_suppressed'], report['min_group_size']))}</p>"
+        + take_figure(outcome_bars(report["outcome_shares"], OUTCOME_ORDER))
+        + _table_html(outcome_table(report["outcome_shares"]))
+    )
     metric_note = (
         "<p>The C-index asks, among pairs where the data show who finished first, how often the "
         "baseline gave the longer time to the proceeding that lasted longer. A value of 0.5 is no "
@@ -367,6 +462,8 @@ def render_html(report: dict) -> str:
         "<p>Group-level duration of NYC-area removal proceedings.</p>"
         + _section("How to read this report", report["limits"], cohort_body)
         + _section("Duration by group", report["limits"], group_body)
+        + _section("Duration by filing year", report["limits"], year_body)
+        + _section("How cases end, by court", report["limits"], outcome_body)
         + _section("Nationality", report["limits"], nationality_body)
         + _section("Baseline check on later filings", report["limits"], baseline_body)
         + "</body></html>"
