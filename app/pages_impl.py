@@ -19,7 +19,9 @@ from evaluation.constants import (
 )
 from evaluation.model_results import (
     find_run,
+    headline_points,
     load_model_results,
+    period_display,
     ratio_display,
     reference_sentence,
     scores_table,
@@ -259,27 +261,54 @@ def page_model() -> None:
         render_footer()
         return
     main_run = find_run(results, "main", "with_demographics") or results["runs"][0]
-    st.markdown(
-        f"""
-A Cox proportional hazards model of the time from filing to a decision, by Valentina. It is fit on
-filings before **{results['split']}** and scored on later filings, the same split as the baseline
-check. Follow-up ends on **{results['as_of']}**. These results were written on {results['written']}.
 
-The model labels proceedings from the raw extract with its own rule: a judge decision or a failure
-to prosecute (F) counts as decided, and everything else is censored, including administrative
-closure (A). The baseline check uses the shared provisional rule, which also counts A and other
-completions as decided. So compare the model with the court x custody baseline below, which uses
-the model's rule, not with the numbers on the baseline check page.
+    st.markdown(
+        """
+How long does a removal case stay open, and what goes along with a faster or slower decision?
+About half of these cases are still open, so we use **survival analysis**: it counts every
+open case for as long as we have watched it, instead of dropping it or guessing when it will end.
         """
     )
-    st.subheader("Does it beat the baseline?")
+    st.subheader("The short version")
+    st.markdown("\n".join(f"- {point}" for point in headline_points(results, main_run)))
+
+    charts = results.get("charts", {})
+    if "court" in charts:
+        st.subheader("Same city, very different waits")
+        st.image(str(charts["court"]))
+        st.markdown(
+            "Each line follows every case filed at one court. It starts at 100% on the filing day and "
+            "drops as cases are decided, so **a line that falls faster means a court that decides "
+            "sooner**. Broadway and Varick are in Manhattan like 26 Federal Plaza, yet their cases are "
+            "decided much sooner. Newark keeps the most cases waiting."
+        )
+    if "attorney" in charts:
+        st.subheader("Cases with an attorney wait longer")
+        st.image(str(charts["attorney"]))
+        st.markdown(
+            "Cases with an attorney on record stay open longer. That does not mean attorneys slow "
+            "cases down: people with attorneys often apply for asylum or other relief, which takes more "
+            "hearings, and a long case has more time to pick up an attorney along the way."
+        )
+
+    st.subheader("Does the model beat a simple baseline?")
     st.markdown(
-        "C-index on later filings: higher is better, 0.5 is no better than a coin flip. "
-        "The baseline ranks each proceeding by the share of its court x custody group still open at 365 days."
+        f"""
+We fit on cases filed before **{results['split']}** and score on cases filed after it, the same
+split as the baseline check. Follow-up ends on **{results['as_of']}**. The score is the **C-index**:
+pick two cases, and it is the share of the time the model correctly says which one is decided first.
+0.5 is a coin flip. The baseline gives every case the curve of its court x custody group and ranks
+by the share of that group still open at 365 days.
+
+A judge decision or a failure to prosecute (F) counts as decided, and everything else is censored,
+including administrative closure (A). The baseline check page uses the shared provisional rule,
+which also counts A as decided, so compare the model with the baseline in this table, not with the
+numbers on that page. These results were written on {results['written']}.
+        """
     )
     st.dataframe(scores_table(results), hide_index=True, width="stretch")
 
-    st.subheader("What the model associates with a faster or slower decision")
+    st.subheader("What goes along with a faster or slower decision")
     choice = st.radio(
         "Model",
         ["With nationality and language", "Without nationality and language"],
@@ -293,8 +322,9 @@ the model's rule, not with the numbers on the baseline check page.
     else:
         core = ratios.loc[~ratios["demographic"]]
         st.markdown(
-            "A hazard ratio above 1 means proceedings with that input reached a decision sooner; "
-            f"below 1, later. {reference_sentence(run)}"
+            "A **hazard ratio** says how fast cases reach a decision compared with a reference group. "
+            "2 means about twice as fast, 0.5 about half as fast, and 1 the same pace. "
+            f"{reference_sentence(run)}"
         )
         figure = hazard_ratio_figure(core, "Hazard ratios, court, custody and attorney")
         if figure is not None:
@@ -302,13 +332,12 @@ the model's rule, not with the numbers on the baseline check page.
         st.dataframe(ratio_display(core), hide_index=True, width="stretch")
         st.markdown(
             """
+- **Court** differences shrink a little once nationality and language are in the model, so part of
+  a court's pace comes from who is filed there.
 - **Attorney on record** is a snapshot taken at extract time, so longer proceedings have more time
-  to get one. Cases with attorneys also often seek relief, which takes longer. It is an association.
+  to get one. It is an association.
 - **Detained** proceedings often end in a transfer to a court outside this scope. They count as
   censored here, so detention looks slower when many of those cases are decided elsewhere.
-- **Effects change over time.** A test of the model's proportional hazards assumption fails for every
-  input except Varick. The direction stays the same, but read each ratio as an average over a
-  proceeding's life, not a fixed multiplier. The C-index is a ranking check and does not rely on it.
             """
         )
         demographic = ratios.loc[ratios["demographic"]]
@@ -327,4 +356,22 @@ the model's rule, not with the numbers on the baseline check page.
                     hide_index=True,
                     width="stretch",
                 )
+
+    periods = results.get("periods", pd.DataFrame())
+    if not periods.empty:
+        st.subheader("Do these effects hold over time?")
+        st.markdown(
+            "A Cox model gives each input one ratio for a case's whole life. To check that, we fit it "
+            "twice on the training cases: once on the first year after filing, and once on the cases "
+            "still open after a year (court, custody and attorney only). The direction holds for court "
+            "and attorney, but the size changes, so **read the single ratios above as averages over a "
+            "case's life, not fixed multipliers**. The C-index is a ranking check and does not rely on "
+            "this assumption."
+        )
+        st.dataframe(period_display(periods), hide_index=True, width="stretch")
+    else:
+        st.caption(
+            "Effects change over time: read each ratio as an average over a case's life. Run the model "
+            "again to see the first-year and later ratios."
+        )
     render_footer()

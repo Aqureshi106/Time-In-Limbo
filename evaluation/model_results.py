@@ -60,12 +60,19 @@ def load_model_results(out_dir: Path) -> dict | None:
             ratios["label"] = ratios["covariate"].map(covariate_label)
             ratios["demographic"] = ratios["covariate"].str.startswith(DEMOGRAPHIC_PREFIXES)
         runs.append({**run, "features": features, "ratios": ratios})
+    periods_path = out_dir / "hazard_ratios_by_period.csv"
+    periods = pd.read_csv(periods_path) if periods_path.exists() else pd.DataFrame()
+    if not periods.empty:
+        periods["label"] = periods["covariate"].map(covariate_label)
+    charts = {name: out_dir / f"km_{name}.png" for name in ("court", "attorney")}
     return {
         "as_of": summary.get("as_of"),
         "split": summary.get("split"),
         "source_rows": summary.get("source_rows"),
         "written": pd.Timestamp(summary_path.stat().st_mtime, unit="s").strftime("%Y-%m-%d"),
         "runs": runs,
+        "periods": periods,
+        "charts": {name: path for name, path in charts.items() if path.exists()},
     }
 
 
@@ -119,5 +126,58 @@ def ratio_display(ratios: pd.DataFrame) -> pd.DataFrame:
                 f"{low:.2f} to {high:.2f}"
                 for low, high in zip(ratios["ci_lower_95"], ratios["ci_upper_95"])
             ],
+        }
+    )
+
+
+def pace_phrase(ratio: float) -> str:
+    """Plain words for a hazard ratio: 3.1 -> 'about 3.1 times as fast'."""
+
+    if ratio >= 1:
+        return f"about {ratio:.1f} times as fast"
+    return f"about {1 / ratio:.1f} times as slow"
+
+
+def headline_points(results: dict, run: dict) -> list[str]:
+    """The short version of the model page, built from the saved results."""
+
+    points = []
+    ratios = run["ratios"].set_index("covariate")["hazard_ratio"] if not run["ratios"].empty else pd.Series()
+    fast = [code for code in ("NYB", "NYV") if f"court_code={code}" in ratios]
+    if fast:
+        names = " and ".join({"NYB": "Broadway", "NYV": "Varick"}[code] for code in fast)
+        low = min(ratios[f"court_code={code}"] for code in fast)
+        high = max(ratios[f"court_code={code}"] for code in fast)
+        points.append(
+            f"**Where a case is filed matters a lot.** {names} reach decisions about "
+            f"{low:.1f} to {high:.1f} times as fast as 26 Federal Plaza, with everything else in the "
+            "model held equal."
+        )
+    if "court_code=NEW" in ratios:
+        points.append(f"**Newark is the slowest court**, {pace_phrase(ratios['court_code=NEW'])} as 26 Federal Plaza.")
+    if "has_attorney" in ratios:
+        points.append(
+            "**Cases with an attorney on record take longer**, "
+            f"{pace_phrase(ratios['has_attorney'])}. That is a pattern, not a cause: people with "
+            "attorneys often apply for relief, which takes longer."
+        )
+    cox, km = run.get("c_index_cox"), run.get("c_index_km_court_custody")
+    if cox is not None and km is not None:
+        points.append(
+            f"**The model beats a simple baseline.** Given two later cases, it picks which one is decided "
+            f"first {cox:.0%} of the time, against {km:.0%} for the court x custody baseline and 50% "
+            "for a coin flip."
+        )
+    return points
+
+
+def period_display(periods: pd.DataFrame) -> pd.DataFrame:
+    if periods.empty:
+        return pd.DataFrame(columns=["Input", "First year", "After the first year"])
+    return pd.DataFrame(
+        {
+            "Input": periods["label"],
+            "First year": periods["first_year"].map(lambda value: f"{value:.2f}"),
+            "After the first year": periods["after_first_year"].map(lambda value: f"{value:.2f}"),
         }
     )

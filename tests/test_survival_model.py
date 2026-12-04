@@ -11,6 +11,7 @@ from model.survival_model import (
     FEATURE_SETS,
     CoxDurationModel,
     evaluate,
+    hazard_ratios_by_period,
     label_events,
     main,
     prepare_inputs,
@@ -105,6 +106,13 @@ class ModelTests(unittest.TestCase):
         model = CoxDurationModel(min_group_size=10).fit(data)
         self.assertNotIn("Unknown", model.levels["custody_status"])
 
+    def test_hazard_ratios_by_period(self):
+        data = prepare_inputs(label_events(synthetic_cohort(n=800), "2026-09-30")[0])
+        table = hazard_ratios_by_period(data, split_days=200, min_group_size=10)
+        self.assertEqual(table.columns.tolist(), ["first_year", "after_first_year"])
+        self.assertIn("court_code=NYB", table.index)
+        self.assertGreater(table.loc["court_code=NYB", "first_year"], 1)
+
     def test_evaluate_beats_coin_flip(self):
         result = evaluate(synthetic_cohort(), "2026-09-30", f_decided=True, min_group_size=10)
         self.assertGreater(result["c_index_cox"], 0.6)
@@ -119,7 +127,8 @@ class ModelTests(unittest.TestCase):
             main(["--csv", str(csv), "--as-of", "2026-09-30", "--out-dir", str(out)])
             summary = json.loads((out / "results.json").read_text())
             self.assertEqual([r["rule"] for r in summary["runs"]], ["main", "main", "judge_only"])
-            for name in ("km_court.png", "km_attorney.png", "hazard_ratios_main_with_demographics.csv"):
+            for name in ("km_court.png", "km_attorney.png", "hazard_ratios_main_with_demographics.csv",
+                         "hazard_ratios_by_period.csv"):
                 self.assertTrue((out / name).exists(), name)
 
 
@@ -173,7 +182,7 @@ class DashboardPageTests(unittest.TestCase):
                 page.run(timeout=30)
                 self.assertEqual(len(page.exception), 0)
                 self.assertEqual(page.title[0].value, "Survival model")
-                self.assertEqual(len(page.dataframe), 3)  # scores, core ratios, nationality ratios
+                self.assertEqual(len(page.dataframe), 4)  # scores, core ratios, nationality ratios, periods
                 page.radio[0].set_value("Without nationality and language").run(timeout=30)
                 self.assertEqual(len(page.exception), 0)
             finally:

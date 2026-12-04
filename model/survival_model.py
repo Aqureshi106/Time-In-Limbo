@@ -58,6 +58,9 @@ FEATURE_SETS = {
 # court x custody curves never reach 50% within follow-up, so ranking by
 # median would leave most of the test set tied at infinity.
 BASELINE_RANK_DAYS = 365
+# Hazard ratios are refit before and after this many days, to show how the
+# effects change over a proceeding's life.
+PERIOD_SPLIT_DAYS = 365
 RULES = {
     "main": "decided = judge decision (dec_code) or failure to prosecute (other_comp F) on or before the cutoff",
     "judge_only": "decided = judge decision (dec_code) only; failure to prosecute (F) is censored",
@@ -226,6 +229,34 @@ def evaluate(raw: pd.DataFrame, as_of, f_decided: bool, split_date=DEFAULT_CUTOF
     }
 
 
+def hazard_ratios_by_period(train: pd.DataFrame, split_days: int = PERIOD_SPLIT_DAYS,
+                            features: str = "no_demographics",
+                            min_group_size: int = DEFAULT_MIN_GROUP_SIZE) -> pd.DataFrame:
+    """Hazard ratios fit on the first `split_days` and on proceedings still open after it.
+
+    The first fit censors every proceeding at `split_days`. The second keeps
+    only proceedings still open at `split_days`. A Cox model assumes one ratio
+    for a proceeding's whole life; when the two columns differ, the single
+    ratio is an average.
+    """
+
+    early = train.copy()
+    late_decision = early["duration_days"] > split_days
+    early.loc[late_decision, "event"] = 0
+    early["duration_days"] = early["duration_days"].clip(upper=split_days)
+    late = train.loc[train["duration_days"] > split_days]
+    first = CoxDurationModel(FEATURE_SETS[features], min_group_size=min_group_size).fit(early)
+    after = CoxDurationModel(FEATURE_SETS[features], min_group_size=min_group_size).fit(late)
+    table = pd.DataFrame(
+        {
+            "first_year": first.hazard_ratios()["hazard_ratio"],
+            "after_first_year": after.hazard_ratios()["hazard_ratio"],
+        }
+    )
+    table.index.name = "covariate"
+    return table
+
+
 def km_chart(data: pd.DataFrame, column: str, labels: dict, title: str, path: Path,
              min_group_size: int = DEFAULT_MIN_GROUP_SIZE) -> None:
     """Group-level Kaplan-Meier curves. Groups under the size floor are left out."""
@@ -244,7 +275,7 @@ def km_chart(data: pd.DataFrame, column: str, labels: dict, title: str, path: Pa
         fitter.plot_survival_function(ax=ax, ci_show=False)
     ax.set_title(title)
     ax.set_xlabel("Days since filing")
-    ax.set_ylabel("Share without a judge's decision")
+    ax.set_ylabel("Share of cases still waiting for a decision")
     ax.set_ylim(0, 1)
     ax.grid(alpha=0.3)
     fig.tight_layout()
@@ -281,10 +312,13 @@ def main(argv: list[str] | None = None) -> None:
               f"KM court x custody {result['c_index_km_court_custody']:.3f}")
 
     attorney_labels = {0: "No attorney on record", 1: "Attorney on record"}
-    km_chart(main_data, "court_code", COURT_LABELS, "Time to a judge's decision by court",
+    km_chart(main_data, "court_code", COURT_LABELS, "How long cases wait for a decision, by court",
              args.out_dir / "km_court.png")
-    km_chart(main_data, "has_attorney", attorney_labels, "Time to a judge's decision by attorney on record",
+    km_chart(main_data, "has_attorney", attorney_labels,
+             "How long cases wait for a decision, with and without an attorney on record",
              args.out_dir / "km_attorney.png")
+    train, _ = split_by_filing(main_data, args.split)
+    hazard_ratios_by_period(train).round(3).to_csv(args.out_dir / "hazard_ratios_by_period.csv")
     (args.out_dir / "results.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(f"Wrote {args.out_dir}")
 
