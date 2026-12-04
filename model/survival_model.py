@@ -129,6 +129,7 @@ class CoxDurationModel:
         self.penalizer = penalizer
         self.levels: dict[str, list[str]] = {}
         self.references: dict[str, str] = {}
+        self.rows_fitted = 0
         self.fitter: CoxPHFitter | None = None
 
     def _design(self, frame: pd.DataFrame) -> pd.DataFrame:
@@ -162,6 +163,7 @@ class CoxDurationModel:
         design["duration_days"] = unique["duration_days"].to_numpy()
         design["event"] = unique["event"].to_numpy()
         design["weight"] = unique["weight"].to_numpy()
+        self.rows_fitted = len(design)
         self.fitter = CoxPHFitter(penalizer=self.penalizer)
         with warnings.catch_warnings():
             # lifelines suggests robust errors for any weights; ours are whole

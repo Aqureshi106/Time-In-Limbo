@@ -133,6 +133,9 @@ class CompressedFitTests(unittest.TestCase):
 
         data = prepare_inputs(label_events(synthetic_cohort(), "2026-09-30")[0])
         model = CoxDurationModel(FEATURE_SETS["with_demographics"], min_group_size=10).fit(data)
+        # The fit ran on fewer, weighted rows that still stand for every proceeding.
+        self.assertLess(model.rows_fitted, len(data))
+        self.assertEqual(int(model.fitter.weights.sum()), len(data))
         design = model._design(data).astype(int)
         design["duration_days"] = data["duration_days"].to_numpy()
         design["event"] = data["event"].to_numpy()
