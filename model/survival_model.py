@@ -13,8 +13,11 @@ administrative closure (A) and other completions without a judge decision.
 The `judge_only` variant counts only judge decisions, to show how much the F
 choice moves the scores.
 
-Inputs are court, custody status and the attorney snapshot flag. Nationality
-and language are never model inputs.
+Inputs are court, custody status, nationality, language and the attorney
+snapshot flag. A comparison run leaves nationality and language out, to show
+how much they change the scores and the other hazard ratios. Nationality and
+language levels with fewer than 50 training proceedings are folded into the
+reference level, so no small group gets its own hazard ratio.
 """
 
 from __future__ import annotations
@@ -38,11 +41,18 @@ USE_COLUMNS = (
     "filing_date",
     "completion_date",
     "has_attorney",
+    "nationality",
+    "language",
     "dec_code",
     "other_comp",
 )
-# Reference levels: every hazard ratio is relative to these.
-REFERENCE = {"court_code": "NYC", "custody_status": "Never Detained"}
+# Reference levels: every hazard ratio is relative to these. None means the
+# most common level in the training rows.
+REFERENCE = {"court_code": "NYC", "custody_status": "Never Detained", "nationality": None, "language": None}
+FEATURE_SETS = {
+    "with_demographics": ("court_code", "custody_status", "nationality", "language"),
+    "no_demographics": ("court_code", "custody_status"),
+}
 # The baseline is ranked by its share still open at this many days. Most
 # court x custody curves never reach 50% within follow-up, so ranking by
 # median would leave most of the test set tied at infinity.
@@ -93,13 +103,15 @@ def label_events(raw: pd.DataFrame, as_of, f_decided: bool = True) -> tuple[pd.D
 
 
 def prepare_inputs(df: pd.DataFrame) -> pd.DataFrame:
-    """Normalized labels for court, custody and attorney. No nationality or language."""
+    """Normalized labels for court, custody, nationality, language and attorney."""
 
     out = df.copy()
     out["court_code"] = _clean(out["court_code"]).fillna("Unknown").astype(str)
     out["custody_status"] = (
         out["custody_status"].astype("string").str.strip().replace("", pd.NA).fillna("Unknown").astype(str)
     )
+    for column in ("nationality", "language"):
+        out[column] = _clean(out[column]).fillna("Unknown").astype(str)
     attorney = out["has_attorney"].astype("string").str.strip().str.lower()
     out["has_attorney"] = attorney.isin(["true", "1", "yes"]).astype(int)
     out["court_custody"] = out["court_code"] + " | " + out["custody_status"]
@@ -109,10 +121,13 @@ def prepare_inputs(df: pd.DataFrame) -> pd.DataFrame:
 class CoxDurationModel:
     #Cox model on one-hot court and custody plus the attorney flag.
 
-    def __init__(self, min_group_size: int = DEFAULT_MIN_GROUP_SIZE, penalizer: float = 0.0):
+    def __init__(self, features=FEATURE_SETS["with_demographics"],
+                 min_group_size: int = DEFAULT_MIN_GROUP_SIZE, penalizer: float = 0.0):
+        self.features = tuple(features)
         self.min_group_size = min_group_size
         self.penalizer = penalizer
         self.levels: dict[str, list[str]] = {}
+        self.references: dict[str, str] = {}
         self.fitter: CoxPHFitter | None = None
 
     def _design(self, frame: pd.DataFrame) -> pd.DataFrame:
@@ -125,8 +140,11 @@ class CoxDurationModel:
 
     def fit(self, frame: pd.DataFrame) -> "CoxDurationModel":
         self.levels = {}
-        for column, reference in REFERENCE.items():
+        self.references = {}
+        for column in self.features:
             counts = frame[column].value_counts()
+            reference = REFERENCE[column] if REFERENCE[column] is not None else counts.index[0]
+            self.references[column] = reference
             self.levels[column] = sorted(
                 level for level, n in counts.items() if level != reference and n >= self.min_group_size
             )
@@ -164,18 +182,20 @@ def split_by_filing(frame: pd.DataFrame, split_date=DEFAULT_CUTOFF) -> tuple[pd.
 
 
 def evaluate(raw: pd.DataFrame, as_of, f_decided: bool, split_date=DEFAULT_CUTOFF,
-             min_group_size: int = DEFAULT_MIN_GROUP_SIZE) -> dict:
+             min_group_size: int = DEFAULT_MIN_GROUP_SIZE, features: str = "with_demographics") -> dict:
     """Fit on earlier filings, score Cox and the KM baseline on later filings."""
 
     labeled, dropped = label_events(raw, as_of, f_decided=f_decided)
     data = prepare_inputs(labeled)
     train, test = split_by_filing(data, split_date)
 
-    cox = CoxDurationModel(min_group_size=min_group_size).fit(train)
+    cox = CoxDurationModel(FEATURE_SETS[features], min_group_size=min_group_size).fit(train)
     baseline = KaplanMeierBaseline(by="court_custody", min_group_size=min_group_size).fit(train)
     return {
         "rule": "main" if f_decided else "judge_only",
         "rule_text": RULES["main" if f_decided else "judge_only"],
+        "features": features,
+        "references": cox.references,
         "rows_used": int(len(data)),
         "dropped": dropped,
         "train_rows": int(len(train)),
@@ -229,16 +249,18 @@ def main(argv: list[str] | None = None) -> None:
     summary = {"source_rows": int(len(raw)), "as_of": str(pd.Timestamp(args.as_of).date()),
                "split": str(pd.Timestamp(args.split).date()), "runs": []}
     main_data = None
-    for f_decided in (True, False):
-        result = evaluate(raw, args.as_of, f_decided, args.split)
+    runs = ((True, "with_demographics"), (True, "no_demographics"), (False, "with_demographics"))
+    for f_decided, features in runs:
+        result = evaluate(raw, args.as_of, f_decided, args.split, features=features)
         ratios = result.pop("hazard_ratios")
         data = result.pop("data")
-        ratios.to_csv(args.out_dir / f"hazard_ratios_{result['rule']}.csv")
+        name = f"{result['rule']}_{features}"
+        ratios.to_csv(args.out_dir / f"hazard_ratios_{name}.csv")
         result["hazard_ratios"] = ratios["hazard_ratio"].round(3).to_dict()
         summary["runs"].append(result)
-        if f_decided:
+        if main_data is None:
             main_data = data
-        print(f"[{result['rule']}] Cox C-index {result['c_index_cox']:.3f} | "
+        print(f"[{name}] Cox C-index {result['c_index_cox']:.3f} | "
               f"KM court x custody {result['c_index_km_court_custody']:.3f}")
 
     attorney_labels = {0: "No attorney on record", 1: "Attorney on record"}
