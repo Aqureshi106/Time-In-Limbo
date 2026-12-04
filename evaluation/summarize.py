@@ -90,3 +90,31 @@ def describe_groups(
     table = pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)
     curve = pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(columns=["group", "label", "day", "still_open"])
     return table, curve, omitted
+
+
+def filing_year_groups(
+    frame: pd.DataFrame,
+    as_of,
+    min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
+    min_followup_days: int = min(HORIZONS),
+):
+    """Kaplan-Meier curves by filing year, for years followed long enough to compare.
+
+    A year is kept only when its last possible filing day is at least
+    `min_followup_days` before `as_of`, so every filing in it was followed for
+    that long and the curves compare like with like up to that day. Returns
+    (table, curves, omitted, left_out_years).
+    """
+
+    years = frame["filing_date"].dt.year
+    last_day = pd.to_datetime(years.astype(str) + "-12-31")
+    followed = (pd.Timestamp(as_of) - last_day).dt.days >= min_followup_days
+    left_out = sorted(int(year) for year in years.loc[~followed].unique())
+    kept = frame.loc[followed].assign(filing_year=years.loc[followed].astype(int))
+    table, curves, omitted = describe_groups(kept, "filing_year", min_group_size)
+    order = sorted(table["group"])
+    table = table.set_index("group").loc[order].reset_index()
+    table["label"] = table["group"].astype(str)
+    curves["label"] = curves["group"].astype(str)
+    curves = curves.sort_values(["group", "day"], kind="stable").reset_index(drop=True)
+    return table, curves, omitted, left_out

@@ -8,7 +8,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from evaluation.charts import calibration_figure, hazard_ratio_figure, km_figure, still_open_bars
+from evaluation.charts import calibration_figure, hazard_ratio_figure, km_figure, outcome_bars, still_open_bars
 from evaluation.constants import (
     DATASET_PATHS,
     DEFAULT_CUTOFF,
@@ -27,7 +27,17 @@ from evaluation.model_results import (
     scores_table,
 )
 from evaluation.narrative import event_rule_sentence, median_note, omission_sentence
-from evaluation.report import _display_table, _metrics_display, build_report
+from evaluation.outcomes import OUTCOME_ORDER
+from evaluation.report import (
+    OUTCOME_INTRO,
+    YEAR_CAVEAT,
+    _display_table,
+    _metrics_display,
+    build_report,
+    outcome_table,
+    suppressed_sentence,
+    year_intro,
+)
 from evaluation.summarize import chart_curves
 
 
@@ -138,7 +148,8 @@ are held out. Baselines are fit only on earlier filings and checked only on late
         """
     )
     st.markdown(
-        "The next pages show court, custody, and nationality groups, the baseline check, and the survival "
+        "The next pages show court and custody groups, filings by year, how cases end at each court, "
+        "nationality groups, the baseline check, and the survival "
         "model. Nationality is not a baseline input; the survival model uses it at the team's decision. "
         "Nothing here scores a person."
     )
@@ -170,6 +181,54 @@ def page_groups() -> None:
         st.plotly_chart(court_curve)
     if not report["court_table"].empty:
         st.dataframe(_display_table(report["court_table"]), hide_index=True, width="stretch")
+    render_footer()
+
+
+def page_filing_year() -> None:
+    report = _require_report()
+    if report is None:
+        return
+    st.title("Duration by filing year")
+    st.markdown("Is the wait getting longer? " + year_intro(report))
+    if report["year_sentence"]:
+        st.markdown(report["year_sentence"])
+    st.markdown(YEAR_CAVEAT)
+    figure = km_figure(report["year_curves"], "Share still open, by filing year")
+    if figure is None:
+        st.info("No filing year has been followed long enough to compare yet.")
+    else:
+        st.plotly_chart(figure)
+    if not report["year_table"].empty:
+        st.markdown(MEDIAN_NOTE)
+        st.dataframe(_display_table(report["year_table"]), hide_index=True, width="stretch")
+    render_footer()
+
+
+def page_outcomes() -> None:
+    report = _require_report()
+    if report is None:
+        return
+    st.title("How cases end, by court")
+    st.markdown(OUTCOME_INTRO)
+    if report["outcome_shares"].empty:
+        st.info("This table has no decision codes (dec_code, other_comp, absentia), so outcomes cannot be shown.")
+        render_footer()
+        return
+    if report["absentia_sentence"]:
+        st.markdown(report["absentia_sentence"])
+    note = suppressed_sentence(report["outcomes_suppressed"], report["min_group_size"])
+    if note:
+        st.caption(note)
+    figure = outcome_bars(report["outcome_shares"], OUTCOME_ORDER)
+    if figure is not None:
+        st.plotly_chart(figure)
+    st.dataframe(outcome_table(report["outcome_shares"]), hide_index=True, width="stretch")
+    st.caption(
+        "Only codes documented in the data key get their own category: X (removal order), F (failure to "
+        "prosecute), C and T (change of venue, transfer). Every other judge decision, including relief "
+        "granted (R) and termination (U), is grouped as other judge decision. \"Not shown\" means no cases, "
+        f"or fewer than {report['min_group_size']}."
+    )
     render_footer()
 
 

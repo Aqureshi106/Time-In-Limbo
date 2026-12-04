@@ -124,3 +124,47 @@ def hazard_ratio_figure(ratios: pd.DataFrame, title: str) -> go.Figure | None:
     fig.update_yaxes(title_text="")
     fig.update_layout(height=max(320, 48 * len(ordered) + 120))
     return _base(fig, title)
+
+
+# Reference categorical palette (dataviz skill), slots 1-6 in fixed order.
+# Slots 2-5 sit under 3:1 contrast on white, so the chart ships with a table view.
+_OUTCOME_COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17")
+_LABEL_MIN_SHARE = 0.08
+
+
+def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
+    """One 100% bar per court, split by how its completed proceedings ended."""
+
+    if shares.empty:
+        return None
+    courts = list(dict.fromkeys(shares["label"]))
+    fig = go.Figure()
+    for color, outcome in zip(_OUTCOME_COLORS, order):
+        part = shares.loc[shares["outcome"] == outcome].set_index("label").reindex(courts)
+        if part["n"].isna().all():
+            continue
+        fig.add_trace(
+            go.Bar(
+                y=courts,
+                x=part["share"],
+                name=outcome,
+                orientation="h",
+                marker=dict(color=color, line=dict(color="#ffffff", width=2)),
+                customdata=part["n"],
+                text=[f"{v:.0%}" if pd.notna(v) and v >= _LABEL_MIN_SHARE else "" for v in part["share"]],
+                textposition="inside",
+                insidetextanchor="middle",
+                textfont=dict(color=_INK),
+                hovertemplate="%{y}<br>" + outcome + "<br>%{x:.1%} of completed (%{customdata:,} cases)<extra></extra>",
+            )
+        )
+    fig.update_layout(
+        barmode="stack",
+        height=200 + 56 * len(courts),
+        legend=dict(orientation="h", yanchor="top", y=-0.32, xanchor="left", x=0, traceorder="normal"),
+    )
+    fig.update_xaxes(title_text="Share of completed proceedings", tickformat=".0%", range=[0, 1])
+    fig.update_yaxes(title_text="", autorange="reversed")
+    figure = _base(fig, "How completed cases ended, by court")
+    figure.update_layout(margin=dict(l=48, r=24, t=56, b=150))
+    return figure

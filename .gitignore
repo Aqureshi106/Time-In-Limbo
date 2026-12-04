@@ -4,3 +4,6 @@ outputs/
 __pycache__/
 .pytest_cache/
 *.pyc
+
+# Public EOIR code-to-name lookup, no case data (python -m evaluation.code_names).
+!evaluation/code_names.csv
