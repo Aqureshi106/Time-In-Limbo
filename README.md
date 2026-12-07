@@ -2,7 +2,7 @@
 
 Time in Limbo is an interactive Streamlit dashboard that follows **830,098 immigration removal proceedings** across four New York metro-area courts through October 1, 2026. It shows how long proceedings stay open, which nationality groups appear most often, and what happened to proceedings recorded as Released.
 
-[Run the dashboard locally](#run-it) · [Class demo and speaker handoffs](DASHBOARD_WALKTHROUGH.md) · [Model results](model/RESULTS.md)
+[Run the dashboard locally](#run-it) · [Model results](model/RESULTS.md)
 
 ## Dashboard preview
 
