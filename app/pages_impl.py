@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from app.dashboard_snapshot import SNAPSHOT_PATH, read_snapshot
 from evaluation.charts import (
     c_index_figure,
     calibration_figure,
@@ -79,11 +80,28 @@ def _cached_report(csv_name: str, mtime_ns: int) -> dict:
     return build_report(frame, cutoff=DEFAULT_CUTOFF, min_group_size=DEFAULT_MIN_GROUP_SIZE)
 
 
+@st.cache_data(max_entries=2, show_spinner=False)
+def _cached_snapshot(path: Path, mtime_ns: int) -> dict:
+    del mtime_ns
+    return read_snapshot(path)
+
+
+def _bundled_snapshot() -> dict | None:
+    path = _repo_root() / SNAPSHOT_PATH
+    if not path.is_file():
+        return None
+    try:
+        return _cached_snapshot(path, path.stat().st_mtime_ns)
+    except (OSError, EOFError, KeyError, ValueError) as exc:
+        st.error(f"Could not read the bundled dashboard results: {exc}")
+        return None
+
+
 def load_report() -> dict | None:
     available = {label: name for label, name in DATASET_PATHS.items() if (_repo_root() / name).exists()}
     if not available:
-        st.sidebar.error("No extract found.")
-        return None
+        snapshot = _bundled_snapshot()
+        return snapshot["report"] if snapshot is not None else None
     labels = list(available)
     label = labels[0]
     if len(labels) > 1:
@@ -101,7 +119,9 @@ def load_report() -> dict | None:
 def _require_report() -> dict | None:
     report = load_report()
     if report is None:
-        if not any((_repo_root() / name).exists() for name in DATASET_PATHS.values()):
+        if not (_repo_root() / SNAPSHOT_PATH).is_file() and not any(
+            (_repo_root() / name).exists() for name in DATASET_PATHS.values()
+        ):
             st.error(
                 "The wide analysis table is missing. From the repo root, run "
                 "`python3 -m evaluation.provisional_table`, then reload this app."
@@ -337,6 +357,10 @@ def page_model() -> None:
     st.title("Survival model")
     results = load_model_results(_repo_root() / MODEL_OUTPUT_DIR)
     if results is None or not results["runs"]:
+        snapshot = _bundled_snapshot()
+        if snapshot is not None:
+            results = snapshot["model"]
+    if results is None or not results["runs"]:
         st.info(
             "The survival model has not been run on this machine yet. From the repo root, run "
             "`python -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09-30`, "
@@ -380,8 +404,9 @@ the model’s rule for both approaches. Results were written on {results['writte
     charts = results.get("charts", {})
     if "attorney" in charts:
         st.subheader("Cases with an attorney wait longer")
+        attorney_chart = charts["attorney"]
         with st.container(border=True):
-            st.image(str(charts["attorney"]))
+            st.image(str(attorney_chart) if isinstance(attorney_chart, Path) else attorney_chart)
         st.caption(
             "Attorney status is recorded at extract time. Longer proceedings give people more time to acquire counsel."
         )
