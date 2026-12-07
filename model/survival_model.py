@@ -32,7 +32,7 @@ import pandas as pd
 from lifelines import CoxPHFitter, KaplanMeierFitter
 
 from evaluation.baselines import KaplanMeierBaseline
-from evaluation.constants import COURT_LABELS, DEFAULT_CUTOFF, DEFAULT_MIN_GROUP_SIZE
+from evaluation.constants import COURT_LABELS, DAYS_PER_MONTH, DEFAULT_CUTOFF, DEFAULT_MIN_GROUP_SIZE
 from evaluation.metrics import c_index
 
 USE_COLUMNS = (
@@ -265,18 +265,22 @@ def km_chart(data: pd.DataFrame, column: str, labels: dict, title: str, path: Pa
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.ticker import MultipleLocator, PercentFormatter
 
     fig, ax = plt.subplots(figsize=(8, 5))
     for key, group in data.groupby(column):
         if len(group) < min_group_size:
             continue
         fitter = KaplanMeierFitter(label=labels.get(key, str(key)))
-        fitter.fit(group["duration_days"], group["event"])
+        fitter.fit(group["duration_days"] / DAYS_PER_MONTH, group["event"])
         fitter.plot_survival_function(ax=ax, ci_show=False)
     ax.set_title(title)
-    ax.set_xlabel("Days since filing")
-    ax.set_ylabel("Share of cases still waiting for a decision")
+    ax.set_xlabel("Months since filing")
+    ax.set_ylabel("Share still open")
     ax.set_ylim(0, 1)
+    ax.xaxis.set_major_locator(MultipleLocator(6))
+    ax.yaxis.set_major_locator(MultipleLocator(0.1))
+    ax.yaxis.set_major_formatter(PercentFormatter(1, decimals=0))
     ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(path, dpi=150)

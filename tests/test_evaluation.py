@@ -185,7 +185,7 @@ def test_horizon_check_ignores_filings_that_cannot_reach_it():
     short_table = calibration_table(short_model, short.frame, horizons=(365, 730), min_group_size=20)
     assert list(short_table["horizon_days"]) == [365]
     note = skipped_horizon_sentence((730,), "2026-08-31", "2025-01-01")
-    assert "730" in note
+    assert "2 years" in note
     assert "2026-08-31" in note
 
 
@@ -404,6 +404,24 @@ def test_write_report_utf8_and_plotly_js_when_first_chart_missing(tmp_path: Path
     assert "PlotlyConfig" in sparse_html
 
 
+def test_still_open_chart_marks_supported_horizons_in_months():
+    from evaluation.charts import km_figure
+
+    curves = pd.DataFrame({
+        "label": ["Longer"] * 4 + ["Shorter"] * 2,
+        "day": [0, 340, 365, 900, 0, 400],
+        "still_open": [1, 0.9, 0.8, 0.6, 1, 0.7],
+    })
+    figure = km_figure(curves, "Share still open")
+    markers = [(trace.name, trace.x[0], trace.y[0]) for trace in figure.data if trace.mode == "markers"]
+    assert markers == [("Longer", 12, 0.8), ("Longer", 24, 0.8), ("Shorter", 12, 1)]
+    assert figure.layout.xaxis.title.text == "Months since filing"
+    assert figure.layout.yaxis.range == (0, 1)
+    assert figure.layout.yaxis.tickformat == ".0%"
+    assert tuple(figure.data[0].y) == (0.5, 0.5)
+    assert figure.data[0].line.dash == "dash"
+
+
 def test_provisional_event_respects_as_of_and_strips_codes():
     frame = pd.DataFrame(
         [
@@ -473,7 +491,7 @@ def test_streamlit_dashboard_renders_all_pages(tmp_path: Path, monkeypatch):
         ("page_nationality", "Nationality"),
         ("page_baselines", "Baseline check on later filings"),
         ("page_filing_year", "Duration by filing year"),
-        ("page_outcomes", "How cases end, by court"),
+        ("page_outcomes", "How cases end"),
     ):
         runner = tmp_path / f"run_{page_name}.py"
         runner.write_text(
@@ -484,6 +502,10 @@ def test_streamlit_dashboard_renders_all_pages(tmp_path: Path, monkeypatch):
         page_test.run(timeout=30)
         assert len(page_test.exception) == 0
         assert page_test.title[0].value == expected_title
+        if page_name == "page_outcomes":
+            page_test.radio[0].set_value("Released custody group").run(timeout=30)
+            assert len(page_test.exception) == 0
+            assert any("Released outcomes" in item.value for item in page_test.info)
 
 
 def test_build_analysis_table_deduplicates_lookups_and_filters_scope(tmp_path: Path):
@@ -658,9 +680,10 @@ def test_unreached_median_shows_its_lower_bound_and_the_average():
     assert detained["restricted_mean_days"] is None or pd.isna(detained["restricted_mean_days"])
 
     shown = _display_table(table).set_index("Group")
-    assert shown.loc["Released", "Median days to completion"] == "More than 1,200 (over half still open)"
-    assert shown.loc["Released", AVERAGE_COLUMN] == "697"
+    assert shown.loc["Released", "Median months to completion"] == "More than 39.4 (over half still open)"
+    assert shown.loc["Released", AVERAGE_COLUMN] == "22.9"
     assert shown.loc["Detained", AVERAGE_COLUMN] == "Not enough follow-up"
+    assert shown.loc["Detained", "Still open at 2 years"] == "Not enough follow-up"
     assert "Not reached" not in shown.to_string()
 
 
@@ -774,7 +797,7 @@ def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch
     assert len(page.exception) == 0
     headers = [header.value for header in page.subheader]
     assert "The short version" in headers
-    assert "Same city, very different waits" in headers
+    assert "Same city, very different waits" not in headers
     assert "Cases with an attorney wait longer" in headers
     assert "Do these effects hold over time?" in headers
 

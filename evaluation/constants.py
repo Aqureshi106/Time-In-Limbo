@@ -1,7 +1,6 @@
 """Shared definitions for the evaluation and dashboard slice."""
 
-# Working floor from the team note. Not confirmed with the TA yet.
-# Cells below this size are omitted from every published table and chart.
+# Minimum number of proceedings for a published group.
 DEFAULT_MIN_GROUP_SIZE = 50
 
 # Later filings are the holdout. Earlier filings fit the baselines.
@@ -9,6 +8,7 @@ DEFAULT_CUTOFF = "2025-01-01"
 
 # Days since filing. Used for "still open" checks, not for individual prediction.
 HORIZONS = (365, 730)
+DAYS_PER_MONTH = 365 / 12
 
 # Window for the restricted mean: the average days a proceeding stayed open
 # within its first three years. Unlike the median, it exists even when most
@@ -36,8 +36,7 @@ def limits_statement(min_group_size: int = DEFAULT_MIN_GROUP_SIZE) -> str:
         "They do not predict an individual outcome, name or rank judges, or offer legal advice. "
         "Pending proceedings, and proceedings closed only because they changed venue or transferred, "
         "stay in the analysis as censored records. "
-        f"Any group with fewer than {min_group_size} proceedings is omitted. "
-        "That size floor is the working default and is not yet confirmed with the TA. "
+        f"Published breakdowns omit groups with fewer than {min_group_size} proceedings. "
         "Nationality is a group description, not a baseline input. "
         "The survival model uses nationality and language as inputs by team decision; "
         "its hazard ratios are associations, not evidence of discrimination. "

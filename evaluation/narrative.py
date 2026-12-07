@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import pandas as pd
 
-from evaluation.constants import RESTRICTED_MEAN_DAYS
+from evaluation.constants import DAYS_PER_MONTH, RESTRICTED_MEAN_DAYS
+
+
+def followup_label(days: int) -> str:
+    if days % 365 == 0 and days > 0:
+        years = days // 365
+        return f"{years} {'year' if years == 1 else 'years'}"
+    return f"{days / DAYS_PER_MONTH:.1f} months"
 
 
 def _median_phrase(row: pd.Series) -> str:
     if bool(row["median_reached"]):
-        return f"{row['median_days']:,.0f} days"
+        return f"{row['median_days'] / DAYS_PER_MONTH:,.1f} months"
     return (
-        f"more than {int(row['last_followup_day']):,} days "
+        f"more than {row['last_followup_day'] / DAYS_PER_MONTH:,.1f} months "
         "(over half were still open at the last follow-up, so the exact median is not known yet)"
     )
 
@@ -21,8 +28,9 @@ def _average_phrase(detained: pd.Series, never: pd.Series, window: int) -> str:
     if any(value is None or pd.isna(value) for value in values):
         return ""
     return (
-        f"Within the first {window:,} days, detained proceedings were open {values[0]:,.0f} days "
-        f"on average and never-detained proceedings {values[1]:,.0f} days. "
+        f"Within the first {followup_label(window)}, detained proceedings were open "
+        f"{values[0] / DAYS_PER_MONTH:,.1f} months on average and never-detained proceedings "
+        f"{values[1] / DAYS_PER_MONTH:,.1f} months. "
     )
 
 
@@ -39,9 +47,9 @@ def custody_comparison(summary: pd.DataFrame, window: int = RESTRICTED_MEAN_DAYS
         "The Kaplan-Meier median time to completion is "
         f"{_median_phrase(detained)} for detained proceedings and "
         f"{_median_phrase(never)} for never-detained proceedings. "
-        f"At 365 days, {detained['still_open_at_365']:.0%} of detained proceedings "
+        f"At one year, {detained['still_open_at_365']:.0%} of detained proceedings "
         f"and {never['still_open_at_365']:.0%} of never-detained proceedings were still open. "
-        f"At 730 days, those shares are {detained['still_open_at_730']:.0%} and "
+        f"At two years, those shares are {detained['still_open_at_730']:.0%} and "
         f"{never['still_open_at_730']:.0%}. "
         f"{_average_phrase(detained, never, window)}"
         "This is a group difference, not a causal effect of detention."
@@ -72,9 +80,9 @@ def omission_sentence(custody_omitted: int, court_omitted: int, min_group_size: 
 def skipped_horizon_sentence(skipped: tuple[int, ...] | list[int], as_of: str, cutoff: str) -> str | None:
     if not skipped:
         return None
-    days = ", ".join(str(day) for day in skipped)
+    horizons = ", ".join(followup_label(day) for day in skipped)
     return (
-        f"The later cohort is not checked at {days} days. "
+        f"The later cohort has insufficient follow-up for a check at {horizons}. "
         f"Filings in that cohort start on {cutoff} and follow-up ends on {as_of}, "
         "which is shorter than that horizon. A still-open rate there would look low "
         "only because the window has not elapsed."
@@ -86,8 +94,8 @@ def largest_gap_sentence(calibration: pd.DataFrame) -> str | None:
         return None
     row = calibration.loc[calibration["abs_gap"].idxmax()]
     return (
-        f"The largest gap is {row['label']} at {int(row['horizon_days'])} days: "
-        f"the baseline expected {row['predicted_still_open']:.0%} still open and "
+        f"The largest gap is {row['label']} at {followup_label(int(row['horizon_days']))}. "
+        f"The baseline expected {row['predicted_still_open']:.0%} still open and "
         f"the later cohort showed {row['observed_still_open']:.0%} "
         f"(n={int(row['n_evaluable']):,} proceedings that could be checked at that horizon). "
         "A gap means the earlier pattern did not carry forward unchanged."
@@ -99,11 +107,10 @@ def median_note(window: int = RESTRICTED_MEAN_DAYS) -> str:
         "A median exists only once half of a group has been decided. Filings start in 2022 and "
         "follow-up ends on the analysis date, so groups that move slowly, or that many proceedings "
         "leave by transfer or change of venue, have not reached that point yet. For them the table "
-        "gives the bound the data do support: the median is more than the last day observed. The "
-        "average column is the restricted mean: the average number of days a proceeding was open "
-        f"during its first {window // 365} years, read from the same curve, so it counts censored "
-        "proceedings for as long as they were followed. It is not the average total length, which "
-        "the data cannot give yet. It is left blank when a group was not followed for the full window."
+        "gives the observed follow-up as a lower bound. The average is the estimated time open "
+        f"during the first {followup_label(window)} after filing. It uses the same curve and counts "
+        "censored proceedings for as long as they were followed. Estimates require enough "
+        "follow-up to support each time point."
     )
 
 
@@ -135,6 +142,6 @@ def filing_year_sentence(table: pd.DataFrame, horizon: int = 365) -> str | None:
             "so later cohorts were decided sooner at the same point"
         )
     return (
-        f"{horizon} days after filing, " + ", ".join(values[:-1]) + f" and {values[-1]} were still open. "
+        f"At {followup_label(horizon)} after filing, " + ", ".join(values[:-1]) + f" and {values[-1]} were still open. "
         f"The share still open is {trend}."
     )
