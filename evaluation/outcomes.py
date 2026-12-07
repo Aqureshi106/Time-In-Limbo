@@ -1,9 +1,7 @@
-"""How completed proceedings ended, by court. Group counts only.
+"""What happened to proceedings by court and for the Released custody group.
 
-A court that closes cases quickly is not necessarily more efficient: a removal
-order issued in absentia ends a proceeding at the first missed hearing. This
-view puts the in absentia share next to the duration curves so that speed is
-read in context.
+The completion breakdown distinguishes removal orders issued in the respondent's
+absence and closures recorded when proceedings moved to another court.
 
 Codes come from the EOIR extract (see data/data_engineering_code_key.md). Only
 documented codes get their own category. Everything else is grouped as
@@ -19,17 +17,44 @@ from evaluation.privacy import published_keys
 from evaluation.summarize import group_label
 
 ABSENTIA = "Removal order, in absentia"
+PRESENT = "Removal order, respondent present"
+MOVED = "Moved to another court (C, T)"
+OTHER_DECISION = "Other judge decision (relief, termination, other)"
+OTHER_COMPLETION = "Other completion (A and others)"
+FAILURE_TO_PROSECUTE = "Failure to prosecute (F)"
 OUTCOME_ORDER = (
     ABSENTIA,
-    "Removal order, respondent present",
-    "Other judge decision (relief, termination, other)",
-    "Failure to prosecute (F)",
-    "Moved to another court (C, T)",
-    "Other completion (A and others)",
+    PRESENT,
+    OTHER_DECISION,
+    FAILURE_TO_PROSECUTE,
+    MOVED,
+    OTHER_COMPLETION,
 )
 OUTCOME_COLUMNS = ["court", "label", "outcome", "n", "share"]
 SUMMARY_COLUMNS = ["court", "label", "completed", "removal_orders", "absentia_orders",
                    "absentia_share_of_completed", "absentia_share_of_removals"]
+PENDING_OUTCOME = "No completion recorded by cutoff"
+RELIEF_GRANTED = "Relief granted"
+TERMINATED = "Terminated"
+ATTENDANCE_UNRECORDED = "Removal order, attendance unrecorded"
+OTHER_RECORDED_COMPLETION = "Other recorded completion"
+RELEASED_OUTCOME_INTRO = (
+    "Shares use all proceedings recorded as Released in the custody field. Transfers and changes of "
+    "venue record a closure at the original court. The later outcome and the release date are unavailable "
+    "in this extract."
+)
+RELEASED_OUTCOME_ORDER = (
+    PENDING_OUTCOME,
+    MOVED,
+    ABSENTIA,
+    PRESENT,
+    ATTENDANCE_UNRECORDED,
+    TERMINATED,
+    RELIEF_GRANTED,
+    "Other judge decision",
+    FAILURE_TO_PROSECUTE,
+    OTHER_RECORDED_COMPLETION,
+)
 
 
 def classify_outcome(frame: pd.DataFrame) -> pd.Series:
@@ -40,12 +65,12 @@ def classify_outcome(frame: pd.DataFrame) -> pd.Series:
     absentia = frame["absentia"].astype("string").eq("Y").fillna(False)
     removal = dec.eq("X").fillna(False)
     judged = dec.notna()
-    outcome = pd.Series(OUTCOME_ORDER[5], index=frame.index, dtype="object")
-    outcome[~judged & other.isin(["C", "T"]).fillna(False)] = OUTCOME_ORDER[4]
-    outcome[~judged & other.eq("F").fillna(False)] = OUTCOME_ORDER[3]
-    outcome[judged & ~removal] = OUTCOME_ORDER[2]
-    outcome[removal & ~absentia] = OUTCOME_ORDER[1]
-    outcome[removal & absentia] = OUTCOME_ORDER[0]
+    outcome = pd.Series(OTHER_COMPLETION, index=frame.index, dtype="object")
+    outcome[~judged & other.isin(["C", "T"]).fillna(False)] = MOVED
+    outcome[~judged & other.eq("F").fillna(False)] = FAILURE_TO_PROSECUTE
+    outcome[judged & ~removal] = OTHER_DECISION
+    outcome[removal & ~absentia] = PRESENT
+    outcome[removal & absentia] = ABSENTIA
     return outcome
 
 
@@ -96,6 +121,71 @@ def outcomes_by_court(frame: pd.DataFrame, min_group_size: int = DEFAULT_MIN_GRO
         pd.DataFrame(summary, columns=SUMMARY_COLUMNS),
         suppressed,
     )
+
+
+def released_outcomes(
+    frame: pd.DataFrame, min_group_size: int = DEFAULT_MIN_GROUP_SIZE
+) -> tuple[pd.DataFrame, int]:
+    """Counts and shares among all Released proceedings, plus the number of hidden cells.
+
+    A missing or post-cutoff completion remains a separate status. Changes of venue
+    and transfers are local closures, with no later result observable in this view.
+    """
+    columns = ["label", "outcome", "n", "share"]
+    needed = {"custody_status", "completed", "dec_code", "other_comp", "absentia"}
+    if not needed.issubset(frame.columns):
+        return pd.DataFrame(columns=columns), 0
+    released = frame.loc[frame["custody_status"].eq("Released")]
+    if len(released) < min_group_size:
+        return pd.DataFrame(columns=columns), 0
+
+    done = released.loc[released["completed"]]
+    outcome = classify_outcome(done).replace({OTHER_DECISION: "Other judge decision"})
+    outcome.loc[outcome.eq(PRESENT) & ~done["absentia"].isin(["Y", "N"])] = ATTENDANCE_UNRECORDED
+    outcome.loc[done["dec_code"].eq("R").fillna(False)] = RELIEF_GRANTED
+    outcome.loc[done["dec_code"].eq("U").fillna(False)] = TERMINATED
+    outcome.loc[done["other_comp"].isin(["C", "T"])] = MOVED
+    counts = outcome.value_counts()
+    counts[PENDING_OUTCOME] = len(released) - len(done)
+    counts = counts[counts > 0]
+
+    # Combine sparse types of recorded completion while keeping pending cases
+    # and moves separate because they have no observed final outcome here.
+    other = (counts.index == OTHER_COMPLETION) | (
+        (counts < min_group_size) & ~counts.index.isin([PENDING_OUTCOME, MOVED])
+    )
+    other_count = int(counts[other].sum())
+    counts = counts[~other].copy()
+    if other_count:
+        counts[OTHER_RECORDED_COMPLETION] = other_count
+
+    shown = counts[counts >= min_group_size]
+    hidden = counts[counts < min_group_size]
+    # The Released cohort size is published elsewhere. Keep a small remainder
+    # from being recoverable just by subtracting the displayed counts from it.
+    if 0 < hidden.sum() < min_group_size and not shown.empty:
+        shown = shown.drop(shown.idxmin())
+    rows = [
+        {"label": "Released", "outcome": label, "n": n, "share": n / len(released)}
+        for label, n in shown.reindex(RELEASED_OUTCOME_ORDER).dropna().astype(int).items()
+    ]
+    return pd.DataFrame(rows, columns=columns), len(counts) - len(shown)
+
+
+def released_outcome_sentence(shares: pd.DataFrame) -> str | None:
+    """Summarize observable follow-up for the Released group."""
+    if shares.empty:
+        return None
+    by_outcome = shares.set_index("outcome")
+    parts = []
+    for outcome, description in (
+        (PENDING_OUTCOME, "had no completion recorded by the cutoff"),
+        (MOVED, "moved to another court"),
+    ):
+        if outcome in by_outcome.index:
+            row = by_outcome.loc[outcome]
+            parts.append(f"{row['share']:.1%} ({int(row['n']):,}) {description}")
+    return f"Of proceedings labeled Released, {' and '.join(parts)}." if parts else None
 
 
 def absentia_sentence(summary: pd.DataFrame) -> str | None:

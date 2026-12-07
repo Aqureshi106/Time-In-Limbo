@@ -1,0 +1,43 @@
+.stMainBlockContainer {
+    max-width: 88rem;
+    padding-top: 4.25rem;
+}
+
+.st-key-overview-intro {
+    padding: clamp(1.3rem, 3.5vw, 2.65rem);
+    border-radius: 0.85rem;
+    background: linear-gradient(110deg, #13243b, #1b3d58);
+}
+
+.st-key-overview-intro h1,
+.st-key-overview-intro p {
+    color: #f0f5fb;
+}
+
+.st-key-overview-intro h1 {
+    font-family: Georgia, serif;
+    font-size: clamp(2.6rem, 5vw, 4.25rem);
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    padding-block: 0.05em 0.2em;
+}
+
+.st-key-overview-intro [data-testid="stMarkdownContainer"] > p {
+    margin-bottom: 0;
+}
+
+.st-key-overview-intro [data-testid="stCaptionContainer"] p {
+    color: #c7d9ea;
+}
+
+[data-testid="stMain"] [data-testid="stMetric"],
+[data-testid="stMain"] [class*="st-key-chart-panel-"] {
+    background-color: #fff;
+    border-radius: 0.65rem;
+}
+
+[data-testid="stMain"] [data-testid="stMetricValue"] {
+    font-variant-numeric: tabular-nums;
+    font-weight: 650;
+}

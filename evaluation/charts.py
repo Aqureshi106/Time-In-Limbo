@@ -5,61 +5,153 @@ from __future__ import annotations
 import pandas as pd
 import plotly.graph_objects as go
 
+from evaluation.constants import DAYS_PER_MONTH, HORIZONS
+
 _TEMPLATE = "simple_white"
-_INK = "#1c1917"
-_ACCENT = "#1f4e79"
+_FONT = "Inter, system-ui, Segoe UI, sans-serif"
+_INK = "#16263b"
+_MUTED = "#53647b"
+_ACCENT = "#215da6"
+_TEAL = "#007d75"
+_GRID = "#e5ebf3"
+_GUIDE = "#7e8fa6"
+_CURVE_COLORS = (_ACCENT, _TEAL, "#ac4828", "#7550a5", "#926000", "#a33964", "#426b33", "#53647b")
 
 
 def _base(fig: go.Figure, title: str) -> go.Figure:
     fig.update_layout(
-        title=dict(text=title, font=dict(size=16, color=_INK)),
         template=_TEMPLATE,
-        font=dict(color=_INK, size=13),
-        margin=dict(l=48, r=24, t=56, b=48),
-        legend_title_text="",
+        title=dict(text=title, x=0.02, xanchor="left", xref="container",
+                   font=dict(size=17, color=_INK, weight=600)),
+        font=dict(family=_FONT, color=_INK, size=13),
+        margin=dict(l=54, r=26, t=56, b=52),
+        legend=dict(title_text="", font=dict(size=12, color=_MUTED)),
+        hoverlabel=dict(bgcolor=_INK, bordercolor=_INK, font=dict(color="#ffffff", size=13)),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
     )
+    axis_style = dict(
+        automargin=True, gridcolor=_GRID, linecolor=_GRID, ticks="", zeroline=False,
+        tickfont=dict(color=_MUTED, size=12), title_standoff=12,
+    )
+    fig.update_xaxes(**axis_style)
+    fig.update_yaxes(**axis_style)
     return fig
 
 
 def km_figure(curves: pd.DataFrame, title: str) -> go.Figure | None:
     if curves.empty:
         return None
-    fig = go.Figure()
-    for label, group in curves.groupby("label", sort=False):
+    max_month = curves["day"].max() / DAYS_PER_MONTH
+    fig = go.Figure(
+        go.Scatter(
+            x=[0, max_month],
+            y=[0.5, 0.5],
+            mode="lines",
+            line=dict(color=_GUIDE, dash="dash", width=1.5),
+            hoverinfo="skip",
+            showlegend=False,
+        )
+    )
+    for horizon in HORIZONS:
+        month = horizon / DAYS_PER_MONTH
+        if month <= max_month:
+            fig.add_trace(
+                go.Scatter(
+                    x=[month, month],
+                    y=[0, 1],
+                    mode="lines",
+                    line=dict(color=_GUIDE, dash="dot", width=1.2),
+                    hoverinfo="skip",
+                    showlegend=False,
+                )
+            )
+    for index, (label, group) in enumerate(curves.groupby("label", sort=False)):
+        color = _CURVE_COLORS[index % len(_CURVE_COLORS)]
+        label = str(label)
         fig.add_trace(
             go.Scatter(
-                x=group["day"],
+                x=group["day"] / DAYS_PER_MONTH,
                 y=group["still_open"],
                 mode="lines",
-                line=dict(shape="hv"),
-                name=str(label),
-                hovertemplate="%{x} days<br>%{y:.1%} still open<extra>%{fullData.name}</extra>",
+                line=dict(shape="hv", color=color, width=2.5),
+                name=label,
+                legendgroup=label,
+                hovertemplate="%{x:.1f} months<br>%{y:.1%} still open<extra>%{fullData.name}</extra>",
             )
         )
-    fig.update_xaxes(title_text="Days since filing")
-    fig.update_yaxes(title_text="Share still open", tickformat=".0%", range=[0, 1])
+        for horizon in HORIZONS:
+            if group["day"].iloc[0] <= horizon <= group["day"].iloc[-1]:
+                position = group["day"].searchsorted(horizon, side="right") - 1
+                fig.add_trace(
+                    go.Scatter(
+                        x=[horizon / DAYS_PER_MONTH],
+                        y=[group["still_open"].iloc[position]],
+                        mode="markers",
+                        marker=dict(color=color, size=9, line=dict(color="white", width=1)),
+                        name=label,
+                        legendgroup=label,
+                        showlegend=False,
+                        cliponaxis=False,
+                        hovertemplate="%{x:.0f} months<br>%{y:.1%} still open<extra>%{fullData.name}</extra>",
+                    )
+                )
+    fig.update_xaxes(title_text="Months since filing", tick0=0, dtick=6 if max_month >= 12 else 1,
+                     rangemode="tozero")
+    fig.update_yaxes(title_text="Share still open", tickformat=".0%", tick0=0, dtick=0.1,
+                     range=[0, 1], fixedrange=True, showgrid=True)
+    fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.18, x=0), height=475)
+    figure = _base(fig, title)
+    figure.update_layout(margin_b=98)
+    return figure
+
+
+def volume_bars(table: pd.DataFrame, title: str) -> go.Figure | None:
+    if table.empty:
+        return None
+    ordered = table.sort_values("n", ascending=False, kind="stable")
+    fig = go.Figure(
+        go.Bar(
+            x=ordered["n"],
+            y=ordered["label"],
+            orientation="h",
+            marker_color=_ACCENT,
+            texttemplate="%{x:,}",
+            textposition="outside",
+            textfont=dict(color=_INK, weight=600),
+            cliponaxis=False,
+            hovertemplate="%{y}<br>%{x:,} proceedings<extra></extra>",
+        )
+    )
+    fig.update_xaxes(title_text="Proceedings", range=[0, max(1, ordered["n"].max()) * 1.26], tickformat="~s",
+                     showgrid=True)
+    fig.update_yaxes(autorange="reversed", automargin=True)
+    fig.update_layout(height=max(260, 40 * len(ordered) + 120), bargap=0.42)
     return _base(fig, title)
 
 
-def still_open_bars(table: pd.DataFrame, horizon: int = 365) -> go.Figure | None:
-    column = f"still_open_at_{horizon}"
-    if table.empty or column not in table.columns:
+def c_index_figure(scores: pd.DataFrame, title: str) -> go.Figure | None:
+    scores = scores.dropna(subset=["c_index"])
+    if scores.empty:
         return None
     fig = go.Figure(
-        go.Bar(
-            x=table["label"],
-            y=table[column],
-            marker_color=_ACCENT,
-            text=[f"{value:.0%}" for value in table[column]],
-            textposition="outside",
-            hovertemplate="%{x}<br>%{y:.1%} still open<extra></extra>",
+        go.Scatter(
+            x=scores["c_index"],
+            y=scores["label"],
+            mode="markers+text",
+            marker=dict(size=12, color=_ACCENT),
+            texttemplate="%{x:.3f}",
+            textposition="top center",
+            cliponaxis=False,
+            hovertemplate="%{y}<br>C-index %{x:.3f}<extra></extra>",
         )
     )
-    fig.update_yaxes(title_text=f"Share still open at {horizon} days", tickformat=".0%", range=[0, 1.18])
-    fig.update_xaxes(title_text="")
-    return _base(fig, f"Share still open at {horizon} days")
+    fig.add_vline(x=0.5, line_dash="dash", line_color=_GUIDE, line_width=1.5)
+    fig.update_xaxes(title_text="C-index", range=[0, 1], dtick=0.1, tickformat=".1f",
+                     showgrid=True)
+    fig.update_yaxes(autorange="reversed", automargin=True)
+    fig.update_layout(height=max(265, 40 * len(scores) + 125))
+    return _base(fig, title)
 
 
 def calibration_figure(calibration: pd.DataFrame, baseline: str, horizon: int) -> go.Figure | None:
@@ -77,7 +169,7 @@ def calibration_figure(calibration: pd.DataFrame, baseline: str, horizon: int) -
             y=[0, 1],
             mode="lines",
             name="Predicted matches observed",
-            line=dict(dash="dash", color="#78716c"),
+            line=dict(dash="dash", color=_GUIDE),
         )
     )
     fig.add_trace(
@@ -92,9 +184,14 @@ def calibration_figure(calibration: pd.DataFrame, baseline: str, horizon: int) -
             hovertemplate="%{text}<br>predicted %{x:.1%}<br>observed %{y:.1%}<extra></extra>",
         )
     )
-    fig.update_xaxes(title_text="Predicted share still open", range=[-0.02, 1.02], tickformat=".0%")
-    fig.update_yaxes(title_text="Observed share still open", range=[-0.02, 1.08], tickformat=".0%")
-    return _base(fig, f"Calibration at {horizon} days")
+    fig.update_xaxes(title_text="Predicted share still open", range=[-0.02, 1.02], tickformat=".0%",
+                     tick0=0, dtick=0.2)
+    fig.update_yaxes(title_text="Observed share still open", range=[-0.02, 1.08], tickformat=".0%",
+                     tick0=0, dtick=0.2, showgrid=True)
+    fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.2, x=0))
+    figure = _base(fig, f"Calibration at {horizon / DAYS_PER_MONTH:g} months")
+    figure.update_layout(margin_b=96)
+    return figure
 
 
 def hazard_ratio_figure(ratios: pd.DataFrame, title: str) -> go.Figure | None:
@@ -114,26 +211,54 @@ def hazard_ratio_figure(ratios: pd.DataFrame, title: str) -> go.Figure | None:
                 symmetric=False,
                 array=ordered["ci_upper_95"] - ordered["hazard_ratio"],
                 arrayminus=ordered["hazard_ratio"] - ordered["ci_lower_95"],
-                color="#78716c",
+                color=_GUIDE,
             ),
             hovertemplate="%{y}<br>hazard ratio %{x:.2f}<extra></extra>",
         )
     )
-    fig.add_vline(x=1, line_dash="dash", line_color="#78716c")
-    fig.update_xaxes(type="log", title_text="Hazard ratio (log scale): above 1 = decided sooner, below 1 = later")
+    fig.add_vline(x=1, line_dash="dash", line_color=_GUIDE, line_width=1.5)
+    fig.update_xaxes(type="log", dtick="D2", tickformat=".3~g",
+                     title_text="Hazard ratio (log scale)")
     fig.update_yaxes(title_text="")
     fig.update_layout(height=max(320, 48 * len(ordered) + 120))
     return _base(fig, title)
 
 
-# Reference categorical palette (dataviz skill), slots 1-6 in fixed order.
-# Slots 2-5 sit under 3:1 contrast on white, so the chart ships with a table view.
-_OUTCOME_COLORS = ("#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17")
+def period_ratio_figure(periods: pd.DataFrame) -> go.Figure:
+    fig = go.Figure()
+    for column, label, color, symbol in (
+        ("first_year", "First year", _ACCENT, "circle"),
+        ("after_first_year", "After the first year", _TEAL, "diamond"),
+    ):
+        shown = periods.loc[periods[column].gt(0)]
+        fig.add_trace(
+            go.Scatter(
+                x=shown[column],
+                y=shown["label"],
+                mode="markers",
+                name=label,
+                marker=dict(size=11, color=color, symbol=symbol),
+                hovertemplate="%{y}<br>Hazard ratio %{x:.2f}<extra>%{fullData.name}</extra>",
+            )
+        )
+    fig.add_vline(x=1, line_dash="dash", line_color=_GUIDE, line_width=1.5)
+    fig.update_xaxes(type="log", dtick="D2", tickformat=".3~g", title_text="Hazard ratio (log scale)",
+                     showgrid=True)
+    fig.update_yaxes(autorange="reversed", automargin=True)
+    fig.update_layout(height=max(320, 38 * len(periods) + 150),
+                      legend=dict(orientation="h", yanchor="top", y=-0.25, x=0))
+    figure = _base(fig, "Decision-rate ratios by time since filing")
+    figure.update_layout(margin_b=80)
+    return figure
+
+
+# Fixed category order. Dark fills retain contrast for the percentage labels.
+_OUTCOME_COLORS = (_ACCENT, "#744ca1", _TEAL, "#9d4c22", "#a44265", _MUTED)
 _LABEL_MIN_SHARE = 0.08
 
 
 def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
-    """One 100% bar per court, split by how its completed proceedings ended."""
+    """One stacked bar per court, split by how its completed proceedings ended."""
 
     if shares.empty:
         return None
@@ -149,22 +274,50 @@ def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
                 x=part["share"],
                 name=outcome,
                 orientation="h",
-                marker=dict(color=color, line=dict(color="#ffffff", width=2)),
+                marker=dict(color=color, line=dict(color="#ffffff", width=1.5)),
                 customdata=part["n"],
                 text=[f"{v:.0%}" if pd.notna(v) and v >= _LABEL_MIN_SHARE else "" for v in part["share"]],
                 textposition="inside",
                 insidetextanchor="middle",
-                textfont=dict(color=_INK),
+                textfont=dict(color="#ffffff", weight=600),
                 hovertemplate="%{y}<br>" + outcome + "<br>%{x:.1%} of completed (%{customdata:,} cases)<extra></extra>",
             )
         )
     fig.update_layout(
         barmode="stack",
-        height=200 + 56 * len(courts),
-        legend=dict(orientation="h", yanchor="top", y=-0.32, xanchor="left", x=0, traceorder="normal"),
+        height=220 + 56 * len(courts),
+        bargap=0.36,
+        legend=dict(orientation="h", yanchor="top", y=-0.24, xanchor="left", x=0, traceorder="normal"),
     )
     fig.update_xaxes(title_text="Share of completed proceedings", tickformat=".0%", range=[0, 1])
     fig.update_yaxes(title_text="", autorange="reversed")
     figure = _base(fig, "How completed cases ended, by court")
-    figure.update_layout(margin=dict(l=48, r=24, t=56, b=150))
+    figure.update_layout(margin_b=146)
+    return figure
+
+
+def released_outcome_bars(shares: pd.DataFrame, pending_label: str) -> go.Figure | None:
+    if shares.empty:
+        return None
+    ordered = shares.sort_values("n", ascending=False, kind="stable")
+    fig = go.Figure(
+        go.Bar(
+            x=ordered["share"],
+            y=ordered["outcome"],
+            orientation="h",
+            marker_color=[_MUTED if label == pending_label else _ACCENT for label in ordered["outcome"]],
+            customdata=ordered["n"],
+            texttemplate="%{x:.1%} · %{customdata:,}",
+            textposition="outside",
+            textfont=dict(color=_INK, weight=600),
+            cliponaxis=False,
+            hovertemplate="%{y}<br>%{x:.1%} of Released proceedings<br>%{customdata:,} proceedings<extra></extra>",
+        )
+    )
+    fig.update_xaxes(title_text="Share of all Released proceedings", tickformat=".0%", tick0=0, dtick=0.2,
+                     range=[0, 1], showgrid=True)
+    fig.update_yaxes(autorange="reversed", automargin=True)
+    fig.update_layout(height=max(300, 43 * len(ordered) + 110), bargap=0.36)
+    figure = _base(fig, "Recorded outcomes for Released proceedings")
+    figure.update_layout(margin_r=88)
     return figure

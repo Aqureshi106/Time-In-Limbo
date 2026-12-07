@@ -1,16 +1,25 @@
-"""Streamlit pages. Each page repeats the limits statement."""
+"""Streamlit pages for the group-level analysis."""
 
 from __future__ import annotations
 
-import html
 from pathlib import Path
 
 import pandas as pd
 import streamlit as st
 
-from evaluation.charts import calibration_figure, hazard_ratio_figure, km_figure, outcome_bars, still_open_bars
+from evaluation.charts import (
+    c_index_figure,
+    calibration_figure,
+    hazard_ratio_figure,
+    km_figure,
+    outcome_bars,
+    period_ratio_figure,
+    released_outcome_bars,
+    volume_bars,
+)
 from evaluation.constants import (
     DATASET_PATHS,
+    DAYS_PER_MONTH,
     DEFAULT_CUTOFF,
     DEFAULT_MIN_GROUP_SIZE,
     MODEL_OUTPUT_DIR,
@@ -27,8 +36,12 @@ from evaluation.model_results import (
     scores_table,
 )
 from evaluation.narrative import event_rule_sentence, median_note, omission_sentence
-from evaluation.outcomes import OUTCOME_ORDER
+from evaluation.nationality import STORY_LABEL, STORY_NOTE, fictional_stories, nationality_volume_map
+from evaluation.outcomes import (
+    OUTCOME_ORDER, PENDING_OUTCOME, RELEASED_OUTCOME_INTRO, released_outcome_sentence,
+)
 from evaluation.report import (
+    BASELINE_LABELS,
     OUTCOME_INTRO,
     YEAR_CAVEAT,
     _display_table,
@@ -44,19 +57,14 @@ from evaluation.summarize import chart_curves
 MEDIAN_NOTE = "**Reading the median and average columns.** " + median_note()
 
 
-def render_limits() -> None:
-    st.markdown(
-        (
-            "<div style='border-left:4px solid #1f4e79;background:#eef3f8;"
-            "padding:0.75rem 1rem;margin:0 0 1rem 0;line-height:1.45'>"
-            f"{html.escape(limits_statement())}</div>"
-        ),
-        unsafe_allow_html=True,
-    )
+def show_chart(figure, *, key: str) -> None:
+    with st.container(border=True, key=f"chart-panel-{key}"):
+        st.plotly_chart(figure, theme=None, key=key, config={"displaylogo": False, "scrollZoom": False})
 
 
 def render_footer() -> None:
-    st.caption("Not legal advice. This app has no individual case lookup.")
+    with st.expander("Scope and limitations"):
+        st.markdown(limits_statement())
 
 
 def _repo_root() -> Path:
@@ -65,31 +73,24 @@ def _repo_root() -> Path:
 
 @st.cache_data(max_entries=4, show_spinner="Building the group-level summary…")
 def _cached_report(csv_name: str, mtime_ns: int) -> dict:
+    """Build the aggregate views for this version of the analysis extract."""
     del mtime_ns
     frame = pd.read_csv(_repo_root() / csv_name, low_memory=False)
     return build_report(frame, cutoff=DEFAULT_CUTOFF, min_group_size=DEFAULT_MIN_GROUP_SIZE)
 
 
 def load_report() -> dict | None:
-    st.sidebar.header("Data")
     available = {label: name for label, name in DATASET_PATHS.items() if (_repo_root() / name).exists()}
     if not available:
         st.sidebar.error("No extract found.")
         return None
     labels = list(available)
-    if st.session_state.get("dataset_label") not in labels:
-        st.session_state["dataset_label"] = labels[0]
-    label = st.sidebar.radio(
-        "Court scope",
-        labels,
-        index=labels.index(st.session_state["dataset_label"]),
-    )
-    st.session_state["dataset_label"] = label
+    label = labels[0]
+    if len(labels) > 1:
+        current = st.session_state.get("dataset_label")
+        label = st.sidebar.radio("Court scope", labels, index=labels.index(current) if current in labels else 0)
+        st.session_state["dataset_label"] = label
     path = _repo_root() / available[label]
-    st.sidebar.caption(
-        f"Groups under {DEFAULT_MIN_GROUP_SIZE} proceedings are omitted. "
-        "That floor is not yet confirmed with the TA."
-    )
     try:
         return _cached_report(path.name, path.stat().st_mtime_ns)
     except ValueError as exc:
@@ -98,7 +99,6 @@ def load_report() -> dict | None:
 
 
 def _require_report() -> dict | None:
-    render_limits()
     report = load_report()
     if report is None:
         if not any((_repo_root() / name).exists() for name in DATASET_PATHS.values()):
@@ -115,29 +115,37 @@ def page_cohort() -> None:
     report = _require_report()
     if report is None:
         return
-    st.title("Time in Limbo")
-    st.subheader("What is in this cohort")
+    analysis_date = pd.Timestamp(report["as_of"])
+    with st.container(key="overview-intro"):
+        st.title("Time in Limbo")
+        st.markdown("How long do removal proceedings stay open?")
+        st.caption(f"NYC-area immigration courts · Data through {analysis_date:%B} {analysis_date.day}, {analysis_date.year}")
     excluded = report["excluded"]
-    st.markdown(
-        f"""
-A row is one removal proceeding. `event` and `duration_days` come from the shared analysis table.
-`event` = 1 means the proceeding was decided. `event` = 0 means it is censored: still pending, or
-closed only because it changed venue or transferred. This page does not re-decide that rule.
-
-The scope is the wide set: 26 Federal Plaza, Broadway, Varick, and Newark. Narrow would drop
-Broadway and Varick, two of the three Manhattan courts.
-
-The analysis date for this file is **{report['as_of']}**. {event_rule_sentence(report['event_rule_version'])}
-Filings on or after **{report['cutoff']}**
-are held out. Baselines are fit only on earlier filings and checked only on later ones.
-        """
+    decided = report["train_completed"] + report["test_completed"]
+    censored = report["analysis_rows"] - decided
+    total, completed, incomplete = st.columns(3)
+    total.metric("Proceedings analyzed", f"{report['analysis_rows']:,}", border=True)
+    completed.metric("Counted as decided", f"{decided:,}", border=True)
+    incomplete.metric(
+        "Censored", f"{censored:,}", border=True,
+        help="Includes proceedings still pending at the cutoff and proceedings followed up to a transfer or change of venue.",
     )
-    censored = report["analysis_rows"] - report["train_completed"] - report["test_completed"]
-    left, right = st.columns(2)
-    left.metric("Proceedings analyzed", f"{report['analysis_rows']:,}")
-    right.metric("Censored", f"{censored:,}")
-    st.markdown(
-        f"""
+    split_counts = pd.DataFrame(
+        {"label": ["Earlier filings", "Later filings"], "n": [report["train_rows"], report["test_rows"]]}
+    )
+    show_chart(volume_bars(split_counts, "Proceedings by filing cohort"), key="cohort-volume")
+    st.caption(
+        "The cohort covers 26 Federal Plaza, Broadway, Varick, and Newark. Earlier filings fit the "
+        "baselines. Later filings test them."
+    )
+    with st.expander("Cohort definition, counts, and exclusions"):
+        st.markdown(
+            f"""
+Each row is one removal proceeding. The curves count pending proceedings up to the cutoff and
+follow transfers and venue changes up to the date they moved.
+{event_rule_sentence(report['event_rule_version'])}
+Filings on or after **{report['cutoff']}** are held out for baseline testing.
+
 - Rows in the table: **{report['source_rows']:,}**
 - Dropped because completion was before filing: **{excluded['completion_before_filing']:,}**
 - Dropped because filing was after the analysis date: **{excluded['filed_after_as_of']:,}**
@@ -145,14 +153,8 @@ are held out. Baselines are fit only on earlier filings and checked only on late
 - Dropped for an invalid event or duration: **{excluded['invalid_event'] + excluded['missing_duration'] + excluded['negative_duration']:,}**
 - Earlier filings, used to fit the baselines: **{report['train_rows']:,}**, of which **{report['train_completed']:,}** were decided
 - Later filings, used to check the baselines: **{report['test_rows']:,}**, of which **{report['test_completed']:,}** were decided
-        """
-    )
-    st.markdown(
-        "The next pages show court and custody groups, filings by year, how cases end at each court, "
-        "nationality groups, the baseline check, and the survival "
-        "model. Nationality is not a baseline input; the survival model uses it at the team's decision. "
-        "Nothing here scores a person."
-    )
+            """
+        )
     render_footer()
 
 
@@ -161,26 +163,24 @@ def page_groups() -> None:
     if report is None:
         return
     st.title("Duration by group")
-    note = next((item for item in report["notes"] if item.startswith("The Kaplan-Meier")), None)
-    if note:
-        st.markdown(note)
-    st.markdown(
-        omission_sentence(report["custody_omitted"], report["court_omitted"], report["min_group_size"])
-    )
-    st.markdown(MEDIAN_NOTE)
-    custody_curve = km_figure(report["custody_curves"], "Share still open, by custody status")
-    if custody_curve is not None:
-        st.plotly_chart(custody_curve)
-    if not report["custody_table"].empty:
-        st.dataframe(_display_table(report["custody_table"]), hide_index=True, width="stretch")
-    custody_bars = still_open_bars(report["custody_table"])
-    if custody_bars is not None:
-        st.plotly_chart(custody_bars)
-    court_curve = km_figure(report["court_curves"], "Share still open, by court")
-    if court_curve is not None:
-        st.plotly_chart(court_curve)
-    if not report["court_table"].empty:
-        st.dataframe(_display_table(report["court_table"]), hide_index=True, width="stretch")
+    by = st.radio("Group by", ["Court", "Custody status"], horizontal=True)
+    key = "court" if by == "Court" else "custody"
+    table = report[f"{key}_table"]
+    figure = km_figure(report[f"{key}_curves"], f"Share still open, by {by.lower()}")
+    if figure is None:
+        st.info("No group met the minimum size for this view.")
+    else:
+        show_chart(figure, key="group-duration")
+        st.caption(
+            "Hover over the 12- and 24-month dots for estimates at those points. "
+            "The dashed 50% line marks the median where a curve reaches it."
+        )
+        show_chart(volume_bars(table, f"Proceedings by {by.lower()}"), key="group-volume")
+        with st.expander("Duration estimates and counts"):
+            st.caption(MEDIAN_NOTE)
+            st.dataframe(_display_table(table), hide_index=True, width="stretch")
+    if report["custody_omitted"] or report["court_omitted"]:
+        st.caption(omission_sentence(report["custody_omitted"], report["court_omitted"], report["min_group_size"]))
     render_footer()
 
 
@@ -189,18 +189,19 @@ def page_filing_year() -> None:
     if report is None:
         return
     st.title("Duration by filing year")
-    st.markdown("Is the wait getting longer? " + year_intro(report))
     if report["year_sentence"]:
         st.markdown(report["year_sentence"])
-    st.markdown(YEAR_CAVEAT)
     figure = km_figure(report["year_curves"], "Share still open, by filing year")
     if figure is None:
         st.info("No filing year has been followed long enough to compare yet.")
     else:
-        st.plotly_chart(figure)
-    if not report["year_table"].empty:
-        st.markdown(MEDIAN_NOTE)
-        st.dataframe(_display_table(report["year_table"]), hide_index=True, width="stretch")
+        show_chart(figure, key="filing-year-duration")
+        show_chart(volume_bars(report["year_table"], "Proceedings by eligible filing year"), key="filing-year-volume")
+        with st.expander("Duration estimates and counts"):
+            st.markdown(year_intro(report))
+            st.markdown(YEAR_CAVEAT)
+            st.caption(MEDIAN_NOTE)
+            st.dataframe(_display_table(report["year_table"]), hide_index=True, width="stretch")
     render_footer()
 
 
@@ -208,10 +209,25 @@ def page_outcomes() -> None:
     report = _require_report()
     if report is None:
         return
-    st.title("How cases end, by court")
-    st.markdown(OUTCOME_INTRO)
+    st.title("How cases end")
+    view = st.radio("Outcome view", ["By court", "Released custody group"], horizontal=True)
+    if view == "Released custody group":
+        shares = report["released_outcome_shares"]
+        figure = released_outcome_bars(shares, PENDING_OUTCOME)
+        if figure is None:
+            st.info("Released outcomes are unavailable for this cohort or below the disclosure threshold.")
+        else:
+            summary = released_outcome_sentence(shares)
+            if summary:
+                st.markdown(summary)
+            show_chart(figure, key="released-outcomes")
+        st.caption(RELEASED_OUTCOME_INTRO)
+        if report["released_outcomes_suppressed"]:
+            st.caption("Some Released outcome counts are withheld under the disclosure threshold.")
+        render_footer()
+        return
     if report["outcome_shares"].empty:
-        st.info("This table has no decision codes (dec_code, other_comp, absentia), so outcomes cannot be shown.")
+        st.info("Court outcomes are unavailable for this cohort or below the disclosure threshold.")
         render_footer()
         return
     if report["absentia_sentence"]:
@@ -219,16 +235,14 @@ def page_outcomes() -> None:
     note = suppressed_sentence(report["outcomes_suppressed"], report["min_group_size"])
     if note:
         st.caption(note)
-    figure = outcome_bars(report["outcome_shares"], OUTCOME_ORDER)
-    if figure is not None:
-        st.plotly_chart(figure)
-    st.dataframe(outcome_table(report["outcome_shares"]), hide_index=True, width="stretch")
-    st.caption(
-        "Only codes documented in the data key get their own category: X (removal order), F (failure to "
-        "prosecute), C and T (change of venue, transfer). Every other judge decision, including relief "
-        "granted (R) and termination (U), is grouped as other judge decision. \"Not shown\" means no cases, "
-        f"or fewer than {report['min_group_size']}."
-    )
+    show_chart(outcome_bars(report["outcome_shares"], OUTCOME_ORDER), key="court-outcomes")
+    st.caption(OUTCOME_INTRO)
+    with st.expander("Court outcome counts and coding"):
+        st.caption(
+            "The chart groups relief grants, terminations, and other judge decisions together. "
+            f"The table marks zero counts and counts under {report['min_group_size']} as “Not shown.”"
+        )
+        st.dataframe(outcome_table(report["outcome_shares"]), hide_index=True, width="stretch")
     render_footer()
 
 
@@ -237,26 +251,36 @@ def page_nationality() -> None:
     if report is None:
         return
     st.title("Nationality")
-    st.markdown(
-        f"""
-This is a group description of how long proceedings stay open, by nationality. It is not a model
-input, and it is not a claim about any person or country. Groups under {report['min_group_size']}
-proceedings are omitted, and that floor is not yet confirmed with the TA.
-        """
-    )
-    omitted = report["nationality_omitted"]
-    if omitted == 0:
-        st.markdown("No nationality group was omitted.")
-    elif omitted == 1:
-        st.markdown("1 nationality group was omitted. Its name and size are not shown.")
-    else:
-        st.markdown(
-            f"{omitted} nationality groups were omitted. Their names and sizes are not shown."
+    table = report["nationality_table"]
+    volume_map, unmapped = nationality_volume_map(table)
+    if volume_map is not None:
+        show_chart(volume_map, key="nationality_volume")
+        st.caption(
+            "Counts are proceedings in the selected courts by recorded nationality. Gray means no published count. "
+            "[Made with Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/)."
         )
+    else:
+        st.info("No published nationality group could be placed on the map.")
+    if not unmapped.empty:
+        labels = ", ".join(f"{row.label} ({row.n:,})" for row in unmapped.itertuples(index=False))
+        st.caption(f"Published groups outside the map: {labels}.")
+
+    stories = fictional_stories(table)
+    if stories:
+        st.subheader("What the wait can feel like")
+        st.caption(STORY_NOTE)
+        for offset in range(0, len(stories), 2):
+            columns = st.columns(2)
+            for column, (name, nationality, story) in zip(columns, stories[offset:offset + 2]):
+                with column.container(border=True):
+                    st.caption(STORY_LABEL)
+                    st.markdown(f"**{name} · {nationality}**")
+                    st.markdown(story)
+
     curves = chart_curves(
-        report["nationality_table"], report["nationality_curves"], NATIONALITY_CHART_LIMIT
+        table, report["nationality_curves"], NATIONALITY_CHART_LIMIT
     )
-    n_published = len(report["nationality_table"])
+    n_published = len(table)
     chart_title = (
         f"Share still open, {NATIONALITY_CHART_LIMIT} largest nationality groups"
         if n_published > NATIONALITY_CHART_LIMIT
@@ -264,10 +288,11 @@ proceedings are omitted, and that floor is not yet confirmed with the TA.
     )
     figure = km_figure(curves, chart_title)
     if figure is not None:
-        st.plotly_chart(figure)
-    st.markdown(MEDIAN_NOTE)
-    if not report["nationality_table"].empty:
-        st.dataframe(_display_table(report["nationality_table"]), hide_index=True, width="stretch")
+        show_chart(figure, key="nationality-duration")
+    if not table.empty:
+        with st.expander("Nationality figures"):
+            st.markdown(MEDIAN_NOTE)
+            st.dataframe(_display_table(table), hide_index=True, width="stretch")
     render_footer()
 
 
@@ -276,39 +301,39 @@ def page_baselines() -> None:
     if report is None:
         return
     st.title("Baseline check on later filings")
-    st.markdown(
-        """
-The overall curve gives every later proceeding the same expected duration, so its C-index should
-sit near 0.5. The custody and court curves are the baselines a later model has to beat. A higher
-C-index means the baseline more often gave the longer time to the proceeding that lasted longer.
-
-Absolute error uses only decided proceedings in the later cohort whose baseline group reached a
-finite median. Censored proceedings and unreached medians are left out of that average, so it
-tilts toward shorter cases. It is reported so that bias stays visible. It is not the primary check.
-
-Calibration asks whether the share still open, learned from earlier filings, matches the later
-filings. A proceeding is included only when it was filed early enough to be followed for the
-full horizon and was not censored before it.
-        """
-    )
-    for note in report["notes"]:
-        if note.startswith("The Kaplan-Meier"):
-            continue
-        st.markdown(note)
-    st.dataframe(_metrics_display(report["baseline_metrics"]), hide_index=True, width="stretch")
+    st.markdown("The baselines learn from earlier filings. These charts show how they performed on later filings.")
+    scores = report["baseline_metrics"].assign(label=lambda table: table["baseline"].map(BASELINE_LABELS))
+    scores_figure = c_index_figure(scores, "Baseline C-index on later filings")
+    if scores_figure is not None:
+        show_chart(scores_figure, key="baseline-score")
     figure = calibration_figure(report["calibration"], "custody_status", 365)
     if figure is not None:
-        st.plotly_chart(figure)
-    if not report["calibration"].empty:
-        show = report["calibration"].copy()
-        for column in ("predicted_still_open", "observed_still_open", "abs_gap", "brier"):
-            show[column] = show[column].map(lambda value: f"{value:.3f}")
-        st.dataframe(show, hide_index=True, width="stretch")
+        show_chart(figure, key="baseline-calibration")
+    with st.expander("How the baselines were checked"):
+        st.markdown(
+            """
+A C-index of 0.5 is the benchmark for giving every proceeding the same expected duration.
+Higher scores indicate that the baseline more often ranked comparable proceedings in the right order.
+Absolute error uses decided proceedings whose group reached a finite median, which gives shorter
+proceedings more weight.
+
+Calibration compares the predicted and observed share still open among proceedings with enough follow-up.
+            """
+        )
+        for note in report["notes"]:
+            if not note.startswith("The Kaplan-Meier"):
+                st.markdown(note)
+        st.dataframe(_metrics_display(report["baseline_metrics"]), hide_index=True, width="stretch")
+        if not report["calibration"].empty:
+            show = report["calibration"].copy()
+            show["Follow-up (months)"] = show.pop("horizon_days") / DAYS_PER_MONTH
+            for column in ("predicted_still_open", "observed_still_open", "abs_gap", "brier"):
+                show[column] = show[column].map(lambda value: f"{value:.3f}")
+            st.dataframe(show, hide_index=True, width="stretch")
     render_footer()
 
 
 def page_model() -> None:
-    render_limits()
     st.title("Survival model")
     results = load_model_results(_repo_root() / MODEL_OUTPUT_DIR)
     if results is None or not results["runs"]:
@@ -321,51 +346,45 @@ def page_model() -> None:
         return
     main_run = find_run(results, "main", "with_demographics") or results["runs"][0]
 
+    st.subheader("Does the model beat a simple baseline?")
     st.markdown(
-        """
-How long does a removal case stay open, and what goes along with a faster or slower decision?
-About half of these cases are still open, so we use **survival analysis**: it counts every
-open case for as long as we have watched it, instead of dropping it or guessing when it will end.
-        """
+        "The C-index measures how often each approach correctly orders comparable proceedings by time to decision."
     )
+    scores = [{"label": "Court × custody baseline", "c_index": main_run.get("c_index_km_court_custody")}]
+    for feature_set, label in (
+        ("no_demographics", "Cox · Court, custody, attorney"),
+        ("with_demographics", "Cox · With nationality and language"),
+    ):
+        score_run = find_run(results, main_run["rule"], feature_set)
+        if score_run is not None:
+            scores.append({"label": label, "c_index": score_run.get("c_index_cox")})
+    score_figure = c_index_figure(pd.DataFrame(scores), "Model and baseline C-index on later filings")
+    if score_figure is not None:
+        show_chart(score_figure, key="model-score")
+    with st.expander("Model scores, data split, and decision rules"):
+        st.markdown(
+            f"""
+We train on filings before **{results['split']}** and evaluate on later filings through **{results['as_of']}**.
+The baseline ranks proceedings by the estimated share still open at one year for their court and custody group.
+
+The main model counts judge decisions and failure to prosecute (F) as events. The separate Baseline check
+page uses the provisional rule, which also counts administrative closures (A). The comparison above uses
+the model’s rule for both approaches. Results were written on {results['written']}.
+            """
+        )
+        st.dataframe(scores_table(results), hide_index=True, width="stretch")
+
     st.subheader("The short version")
     st.markdown("\n".join(f"- {point}" for point in headline_points(results, main_run)))
 
     charts = results.get("charts", {})
-    if "court" in charts:
-        st.subheader("Same city, very different waits")
-        st.image(str(charts["court"]))
-        st.markdown(
-            "Each line follows every case filed at one court. It starts at 100% on the filing day and "
-            "drops as cases are decided, so **a line that falls faster means a court that decides "
-            "sooner**. Broadway and Varick are in Manhattan like 26 Federal Plaza, yet their cases are "
-            "decided much sooner. Newark keeps the most cases waiting."
-        )
     if "attorney" in charts:
         st.subheader("Cases with an attorney wait longer")
-        st.image(str(charts["attorney"]))
-        st.markdown(
-            "Cases with an attorney on record stay open longer. That does not mean attorneys slow "
-            "cases down: people with attorneys often apply for asylum or other relief, which takes more "
-            "hearings, and a long case has more time to pick up an attorney along the way."
+        with st.container(border=True):
+            st.image(str(charts["attorney"]))
+        st.caption(
+            "Attorney status is recorded at extract time. Longer proceedings give people more time to acquire counsel."
         )
-
-    st.subheader("Does the model beat a simple baseline?")
-    st.markdown(
-        f"""
-We fit on cases filed before **{results['split']}** and score on cases filed after it, the same
-split as the baseline check. Follow-up ends on **{results['as_of']}**. The score is the **C-index**:
-pick two cases, and it is the share of the time the model correctly says which one is decided first.
-0.5 is a coin flip. The baseline gives every case the curve of its court x custody group and ranks
-by the share of that group still open at 365 days.
-
-A judge decision or a failure to prosecute (F) counts as decided, and everything else is censored,
-including administrative closure (A). The baseline check page uses the shared provisional rule,
-which also counts A as decided, so compare the model with the baseline in this table, not with the
-numbers on that page. These results were written on {results['written']}.
-        """
-    )
-    st.dataframe(scores_table(results), hide_index=True, width="stretch")
 
     st.subheader("What goes along with a faster or slower decision")
     choice = st.radio(
@@ -387,8 +406,9 @@ numbers on that page. These results were written on {results['written']}.
         )
         figure = hazard_ratio_figure(core, "Hazard ratios, court, custody and attorney")
         if figure is not None:
-            st.plotly_chart(figure)
-        st.dataframe(ratio_display(core), hide_index=True, width="stretch")
+            show_chart(figure, key="model-hazard-ratios")
+        with st.expander("Core hazard ratios and confidence intervals"):
+            st.dataframe(ratio_display(core), hide_index=True, width="stretch")
         st.markdown(
             """
 - **Court** differences shrink a little once nationality and language are in the model, so part of
@@ -427,7 +447,9 @@ numbers on that page. These results were written on {results['written']}.
             "case's life, not fixed multipliers**. The C-index is a ranking check and does not rely on "
             "this assumption."
         )
-        st.dataframe(period_display(periods), hide_index=True, width="stretch")
+        show_chart(period_ratio_figure(periods), key="model-period-ratios")
+        with st.expander("First-year and later hazard ratios"):
+            st.dataframe(period_display(periods), hide_index=True, width="stretch")
     else:
         st.caption(
             "Effects change over time: read each ratio as an average over a case's life. Run the model "

@@ -5,15 +5,19 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import math
 from pathlib import Path
 
 import pandas as pd
 
 from evaluation.baselines import KaplanMeierBaseline
-from evaluation.charts import calibration_figure, km_figure, outcome_bars, still_open_bars
+from evaluation.charts import (
+    c_index_figure, calibration_figure, km_figure, outcome_bars, released_outcome_bars, volume_bars,
+)
 from evaluation.cohort import prepare_cohort, time_split
 from evaluation.constants import (
     ANALYSIS_CSV,
+    DAYS_PER_MONTH,
     DEFAULT_CUTOFF,
     DEFAULT_MIN_GROUP_SIZE,
     HORIZONS,
@@ -22,16 +26,21 @@ from evaluation.constants import (
     limits_statement,
 )
 from evaluation.metrics import c_index, calibration_table, completed_mae, horizons_within_followup
+from evaluation.nationality import STORY_LABEL, STORY_NOTE, fictional_stories, nationality_volume_map
 from evaluation.narrative import (
     custody_comparison,
     event_rule_sentence,
     filing_year_sentence,
+    followup_label,
     largest_gap_sentence,
     median_note,
     omission_sentence,
     skipped_horizon_sentence,
 )
-from evaluation.outcomes import OUTCOME_ORDER, absentia_sentence, outcomes_by_court
+from evaluation.outcomes import (
+    OUTCOME_ORDER, PENDING_OUTCOME, RELEASED_OUTCOME_INTRO,
+    absentia_sentence, outcomes_by_court, released_outcome_sentence, released_outcomes,
+)
 from evaluation.summarize import chart_curves, describe_groups, filing_year_groups, group_label
 
 BASELINE_NAMES = (
@@ -39,6 +48,11 @@ BASELINE_NAMES = (
     ("custody_status", "custody_status"),
     ("court_code", "court_code"),
 )
+BASELINE_LABELS = {
+    "overall": "Overall Kaplan-Meier",
+    "custody_status": "Custody-status Kaplan-Meier",
+    "court_code": "Court Kaplan-Meier",
+}
 
 
 def build_report(
@@ -60,6 +74,7 @@ def build_report(
         cohort.frame, cohort.as_of, min_group_size
     )
     outcome_shares, outcome_summary, outcomes_suppressed = outcomes_by_court(cohort.frame, min_group_size)
+    released_outcome_shares, released_outcomes_suppressed = released_outcomes(cohort.frame, min_group_size)
 
     metric_rows = []
     calibration_frames = []
@@ -130,6 +145,8 @@ def build_report(
         "outcome_shares": outcome_shares,
         "outcome_summary": outcome_summary,
         "outcomes_suppressed": outcomes_suppressed,
+        "released_outcome_shares": released_outcome_shares,
+        "released_outcomes_suppressed": released_outcomes_suppressed,
         "absentia_sentence": absentia_sentence(outcome_summary),
         "baseline_metrics": pd.DataFrame(metric_rows),
         "calibration": calibration,
@@ -170,6 +187,7 @@ def metrics_payload(report: dict) -> dict:
             "year_omitted",
             "years_left_out",
             "outcomes_suppressed",
+            "released_outcomes_suppressed",
             "skipped_horizons",
             "notes",
         )
@@ -180,48 +198,45 @@ def metrics_payload(report: dict) -> dict:
     payload["year_table"] = _records(report["year_table"])
     payload["outcome_shares"] = _records(report["outcome_shares"])
     payload["outcome_summary"] = _records(report["outcome_summary"])
+    payload["released_outcome_shares"] = _records(report["released_outcome_shares"])
     payload["baseline_metrics"] = _records(report["baseline_metrics"])
     payload["calibration"] = _records(report["calibration"])
     return payload
 
 
-AVERAGE_COLUMN = f"Average days open, first {RESTRICTED_MEAN_DAYS // 365} years"
+AVERAGE_COLUMN = f"Average months open, first {followup_label(RESTRICTED_MEAN_DAYS)}"
 
 
 def median_text(reached, days, last_followup) -> str:
     """A reached median, or the lower bound we do know when it was not reached."""
 
     if reached:
-        return f"{days:,.0f}"
-    return f"More than {int(last_followup):,} (over half still open)"
+        return f"{days / DAYS_PER_MONTH:,.1f}"
+    lower_bound = math.floor(10 * last_followup / DAYS_PER_MONTH) / 10
+    return f"More than {lower_bound:,.1f} (over half still open)"
 
 
 def average_text(days) -> str:
     if days is None or pd.isna(days):
         return "Not enough follow-up"
-    return f"{days:,.0f}"
+    return f"{days / DAYS_PER_MONTH:,.1f}"
 
 
 def _display_table(table: pd.DataFrame) -> pd.DataFrame:
-    columns = [
-        "Group",
-        "Proceedings",
-        "Decided",
-        "Still open at 365 days",
-        "Still open at 730 days",
-        "Median days to completion",
-        AVERAGE_COLUMN,
-    ]
-    if table.empty:
-        return pd.DataFrame(columns=columns)
+    horizon_columns = {}
+    for horizon in HORIZONS:
+        estimates = table[f"still_open_at_{horizon}"]
+        supported = (table["last_followup_day"] >= horizon) | estimates.eq(0)
+        horizon_columns[f"Still open at {followup_label(horizon)}"] = estimates.where(supported).map(
+            lambda value: "Not enough follow-up" if pd.isna(value) else f"{value:.0%}"
+        )
     show = pd.DataFrame(
         {
             "Group": table["label"],
             "Proceedings": table["n"].map(lambda value: f"{int(value):,}"),
             "Decided": table["n_completed"].map(lambda value: f"{int(value):,}"),
-            "Still open at 365 days": table["still_open_at_365"].map(lambda value: f"{value:.0%}"),
-            "Still open at 730 days": table["still_open_at_730"].map(lambda value: f"{value:.0%}"),
-            "Median days to completion": [
+            **horizon_columns,
+            "Median months to completion": [
                 median_text(reached, days, last)
                 for reached, days, last in zip(
                     table["median_reached"], table["median_days"], table["last_followup_day"]
@@ -236,31 +251,27 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
 def year_intro(report: dict) -> str:
     left_out = report["years_left_out"]
     skipped = (
-        f" Filings from {', '.join(str(year) for year in left_out)} are left out: some of them were "
-        f"followed for less than {min(HORIZONS)} days, so their curves would not be comparable yet."
+        f" Some filings from {', '.join(str(year) for year in left_out)} had less than "
+        f"{followup_label(min(HORIZONS))} of potential follow-up, so those years are omitted."
         if left_out
         else ""
     )
     return (
-        "Each line follows every proceeding filed in one calendar year, from its filing day. "
-        "A line that stays higher means that year's cases waited longer for a decision. "
-        f"Every year shown was followed for at least {min(HORIZONS)} days, so the "
-        f"{min(HORIZONS)}-day column compares like with like. Later columns lean on the "
-        f"earlier filings of the most recent year.{skipped}"
+        "Each line starts at filing. Every proceeding in the years shown had at least "
+        f"{followup_label(min(HORIZONS))} of potential follow-up. Estimates farther along the curve "
+        f"can draw on fewer filings, especially for the most recent year shown.{skipped}"
     )
 
 
 YEAR_CAVEAT = (
-    "These are raw curves. The mix of courts, custody and representation changed from year to year, "
-    "so part of a difference between years comes from who was filed where. Proceedings that moved to "
-    "another court count as still open here, like everywhere else on these pages."
+    "The mix of courts, custody and representation changed from year to year. The curves follow "
+    "proceedings that changed venue or transferred up to the date they moved."
 )
 
 OUTCOME_INTRO = (
-    "A court that closes cases quickly is not necessarily more efficient. A removal order issued in "
-    "absentia, when the person does not appear, ends a case at the first missed hearing. This chart "
-    "shows how every proceeding a court completed by the analysis date ended, including proceedings "
-    "that moved to another court. Read it next to the duration curves by court."
+    "Each court’s percentages use all proceedings with a recorded completion by the analysis date, "
+    "including transfers and venue changes. An in absentia removal order is issued in the "
+    "respondent’s absence."
 )
 
 
@@ -299,21 +310,22 @@ def _table_html(table: pd.DataFrame) -> str:
     return table.to_html(index=False, escape=True, border=0)
 
 
+def _detail_html(label: str, body: str) -> str:
+    if not body:
+        return ""
+    return f"<details><summary>{html.escape(label)}</summary>{body}</details>"
+
+
 def _metrics_display(table: pd.DataFrame) -> pd.DataFrame:
-    labels = {
-        "overall": "Overall Kaplan-Meier",
-        "custody_status": "Custody-status Kaplan-Meier",
-        "court_code": "Court Kaplan-Meier",
-    }
     rows = []
     for _, row in table.iterrows():
         c_value = row["c_index"]
         mae = row["mae_completed_days"]
         rows.append(
             {
-                "Baseline": labels.get(row["baseline"], row["baseline"]),
+                "Baseline": BASELINE_LABELS.get(row["baseline"], row["baseline"]),
                 "C-index on later filings": "n/a" if pd.isna(c_value) else f"{c_value:.3f}",
-                "MAE on completed proceedings (days)": "n/a" if pd.isna(mae) else f"{mae:.0f}",
+                "MAE on completed proceedings (months)": "n/a" if pd.isna(mae) else f"{mae / DAYS_PER_MONTH:.1f}",
                 "Completed proceedings scored": f"{int(row['n_completed_scored']):,}",
             }
         )
@@ -324,15 +336,19 @@ def _section(title: str, limits: str, body: str) -> str:
     return (
         "<section>"
         f"<h2>{html.escape(title)}</h2>"
-        f"<blockquote>{html.escape(limits)}</blockquote>"
-        f"{body}</section>"
+        f"{body}"
+        f"<details><summary>Scope and limitations</summary><p>{html.escape(limits)}</p></details>"
+        "</section>"
     )
 
 
 def _figure_html(figure, include_js: bool) -> str:
     if figure is None:
         return "<p>No group was large enough to chart.</p>"
-    return figure.to_html(full_html=False, include_plotlyjs=include_js)
+    chart = figure.to_html(
+        full_html=False, include_plotlyjs=include_js, config={"displaylogo": False, "scrollZoom": False}
+    )
+    return f"<div class='chart'>{chart}</div>"
 
 
 def render_html(report: dict) -> str:
@@ -379,13 +395,20 @@ def render_html(report: dict) -> str:
     group_body = (
         group_notes
         + omission
-        + f"<p>{html.escape(median_note())}</p>"
-        + take_figure(km_figure(report["custody_curves"], "Share still open, by custody status"))
-        + _table_html(_display_table(report["custody_table"]))
-        + take_figure(still_open_bars(report["custody_table"]))
-        + take_figure(km_figure(report["court_curves"], "Share still open, by court"))
-        + _table_html(_display_table(report["court_table"]))
+        + "<p>Hover over the 12- and 24-month dots for estimates at those points. "
+        "The dashed 50% line marks the median where a curve reaches it.</p>"
     )
+    for key, label in (("court", "court"), ("custody", "custody status")):
+        table = report[f"{key}_table"]
+        group_body += (
+            take_figure(km_figure(report[f"{key}_curves"], f"Share still open, by {label}"))
+            + (take_figure(volume_bars(table, f"Proceedings by {label}")) if not table.empty else "")
+            + _detail_html(
+                f"Duration estimates and counts by {label}",
+                f"<p>{html.escape(median_note())}</p>" + _table_html(_display_table(table))
+                if not table.empty else "",
+            )
+        )
     omitted = report["nationality_omitted"]
     if omitted == 0:
         omitted_text = "No nationality group was omitted."
@@ -395,34 +418,67 @@ def render_html(report: dict) -> str:
         omitted_text = (
             f"{omitted} nationality groups were omitted. Their names and sizes are not shown."
         )
-    nationality_body = (
-        "<p>Nationality is shown as a group description. It is not an input to the baselines. "
-        f"The chart shows up to the {NATIONALITY_CHART_LIMIT} largest groups that clear the size floor. "
-        "The table lists every group that clears it. "
-        f"{html.escape(omitted_text)} "
-        "The size floor is not yet confirmed with the TA.</p>"
-        + take_figure(
+    nationality_table = report["nationality_table"]
+    map_figure, unmapped = nationality_volume_map(nationality_table)
+    nationality_body = f"<p>{html.escape(omitted_text)}</p>"
+    if map_figure is not None:
+        nationality_body += (
+            take_figure(map_figure)
+            + "<p>Gray means no published count. "
+            "<a href='https://www.naturalearthdata.com/about/terms-of-use/'>Made with Natural Earth</a>.</p>"
+        )
+    if not unmapped.empty:
+        labels = ", ".join(f"{row.label} ({row.n:,})" for row in unmapped.itertuples(index=False))
+        nationality_body += f"<p>Published groups outside the map include {html.escape(labels)}.</p>"
+    stories = fictional_stories(nationality_table)
+    if stories:
+        nationality_body += (
+            "<h3>What the wait can feel like</h3>"
+            f"<p>{html.escape(STORY_NOTE)}</p>"
+            + "".join(
+                f"<p><strong>{html.escape(STORY_LABEL)} · {html.escape(name)} · "
+                f"{html.escape(nationality)}.</strong> {html.escape(story)}</p>"
+                for name, nationality, story in stories
+            )
+        )
+    nationality_body += (
+        take_figure(
             km_figure(
-                chart_curves(report["nationality_table"], report["nationality_curves"], NATIONALITY_CHART_LIMIT),
+                chart_curves(nationality_table, report["nationality_curves"], NATIONALITY_CHART_LIMIT),
                 "Share still open, largest nationality groups",
             )
         )
-        + _table_html(_display_table(report["nationality_table"]))
+        + _detail_html("Nationality duration estimates and counts", _table_html(_display_table(nationality_table)))
     )
     year_body = (
         f"<p>{html.escape(year_intro(report))}</p>"
         + (f"<p>{html.escape(report['year_sentence'])}</p>" if report["year_sentence"] else "")
         + f"<p>{html.escape(YEAR_CAVEAT)}</p>"
         + take_figure(km_figure(report["year_curves"], "Share still open, by filing year"))
-        + _table_html(_display_table(report["year_table"]))
+        + (
+            take_figure(volume_bars(report["year_table"], "Proceedings by eligible filing year"))
+            if not report["year_table"].empty else ""
+        )
+        + _detail_html("Filing-year duration estimates and counts", _table_html(_display_table(report["year_table"])))
     )
     outcome_body = (
         f"<p>{html.escape(OUTCOME_INTRO)}</p>"
         + (f"<p>{html.escape(report['absentia_sentence'])}</p>" if report["absentia_sentence"] else "")
         + f"<p>{html.escape(suppressed_sentence(report['outcomes_suppressed'], report['min_group_size']))}</p>"
         + take_figure(outcome_bars(report["outcome_shares"], OUTCOME_ORDER))
-        + _table_html(outcome_table(report["outcome_shares"]))
+        + _detail_html("Court outcome counts", _table_html(outcome_table(report["outcome_shares"])))
     )
+    released_shares = report["released_outcome_shares"]
+    released_summary = released_outcome_sentence(released_shares)
+    released_body = f"<p>{html.escape(RELEASED_OUTCOME_INTRO)}</p>"
+    if released_summary:
+        released_body += f"<p>{html.escape(released_summary)}</p>"
+    if released_shares.empty:
+        released_body += "<p>Released outcomes are unavailable for this cohort or below the disclosure threshold.</p>"
+    else:
+        released_body += take_figure(released_outcome_bars(released_shares, PENDING_OUTCOME))
+    if report["released_outcomes_suppressed"]:
+        released_body += "<p>Some Released outcome counts are withheld under the disclosure threshold.</p>"
     metric_note = (
         "<p>The C-index asks, among pairs where the data show who finished first, how often the "
         "baseline gave the longer time to the proceeding that lasted longer. A value of 0.5 is no "
@@ -437,33 +493,53 @@ def render_html(report: dict) -> str:
         for note in report["notes"]
         if not note.startswith("The Kaplan-Meier")
     )
+    scores = report["baseline_metrics"].assign(label=lambda table: table["baseline"].map(BASELINE_LABELS))
+    calibration = report["calibration"].copy()
+    if not calibration.empty:
+        calibration["Follow-up (months)"] = calibration.pop("horizon_days") / DAYS_PER_MONTH
     baseline_body = (
         metric_note
         + baseline_notes
-        + _metrics_display(report["baseline_metrics"]).to_html(index=False, escape=True, border=0)
+        + take_figure(c_index_figure(scores, "Baseline C-index on later filings"))
         + take_figure(calibration_figure(report["calibration"], "custody_status", 365))
-        + (
-            report["calibration"].to_html(index=False, escape=True, border=0, float_format=lambda value: f"{value:.3f}")
-            if not report["calibration"].empty
-            else ""
+        + _detail_html(
+            "Baseline scores and calibration details",
+            _table_html(_metrics_display(report["baseline_metrics"]))
+            + (
+                calibration.to_html(index=False, escape=True, border=0, float_format=lambda value: f"{value:.3f}")
+                if not calibration.empty else ""
+            ),
         )
     )
-    style = (
-        "body{font-family:Georgia,serif;max-width:980px;margin:2rem auto;padding:0 1rem;color:#1c1917;}"
-        "blockquote{border-left:4px solid #1f4e79;background:#eef3f8;margin:1rem 0;padding:0.8rem 1rem;}"
-        "table{border-collapse:collapse;margin:1rem 0;width:100%;} td,th{border-bottom:1px solid #d6d3d1;padding:0.4rem;text-align:left;}"
-        "h1,h2{font-weight:600;}"
-    )
+    style = """
+        body { font: 1rem/1.6 system-ui, sans-serif; max-width: 70rem; margin: 2rem auto;
+               padding: 0 1rem; color: #16263b; background: #f5f7fb; }
+        header { background: linear-gradient(110deg, #13243b, #1b3d58); color: #f0f5fb;
+                 padding: clamp(1.5rem, 4vw, 3rem); border-radius: .85rem; }
+        h1 { font: 500 clamp(2.6rem, 6vw, 4.25rem)/1 Georgia, serif; margin: 0; letter-spacing: -.035em; }
+        header p { margin-bottom: 0; }
+        h2 { line-height: 1.2; }
+        section { margin: 2.75rem 0; }
+        .chart, details { background: #fff; border: 1px solid #dbe4ef; border-radius: .65rem; margin: 1rem 0; }
+        .chart { padding: .25rem; }
+        details { padding: .65rem 1rem; overflow-x: auto; }
+        summary { cursor: pointer; font-weight: 600; }
+        table { border-collapse: collapse; margin: 1rem 0; width: 100%; }
+        td, th { border-bottom: 1px solid #dbe4ef; padding: .4rem; text-align: left; }
+        a { color: #215da6; }
+    """
     return (
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<title>Time in Limbo evaluation</title>"
         f"<style>{style}</style></head><body>"
-        "<h1>Time in Limbo</h1>"
-        "<p>Group-level duration of NYC-area removal proceedings.</p>"
+        "<header><h1>Time in Limbo</h1>"
+        "<p>How long do removal proceedings stay open?</p></header>"
         + _section("How to read this report", report["limits"], cohort_body)
         + _section("Duration by group", report["limits"], group_body)
         + _section("Duration by filing year", report["limits"], year_body)
         + _section("How cases end, by court", report["limits"], outcome_body)
+        + _section("How cases end, Released custody group", report["limits"], released_body)
         + _section("Nationality", report["limits"], nationality_body)
         + _section("Baseline check on later filings", report["limits"], baseline_body)
         + "</body></html>"
