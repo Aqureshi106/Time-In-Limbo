@@ -2,7 +2,7 @@
 
 Time in Limbo is an interactive Streamlit dashboard that follows **830,098 immigration removal proceedings** across four New York metro-area courts through October 1, 2026. It shows how long proceedings stay open, which nationality groups appear most often, and what happened to proceedings recorded as Released.
 
-[Run the dashboard locally](#run-it) · [Model results](model/RESULTS.md)
+[Live dashboard](https://time-in-limbo.streamlit.app) · [Run the dashboard locally](#run-it) · [Model results](model/RESULTS.md)
 
 ## Dashboard preview
 
@@ -50,11 +50,10 @@ From the repo root, with Python 3.12:
 
 ```bash
 python3 -m pip install --user -r requirements.txt
-python3 -m evaluation.provisional_table
 python3 -m streamlit run app/streamlit_app.py
 ```
 
-Open [the local dashboard](http://localhost:8501). To populate its Survival model page on a fresh checkout, generate the raw extract and model outputs before the demo:
+Open [the local dashboard](http://localhost:8501). A fresh checkout loads the published aggregate snapshot from `app/data/dashboard.json.gz`. To recompute the dashboard with local data, run `python3 -m evaluation.provisional_table`. To refit the survival model locally:
 
 ```bash
 python3 -m data.pipeline
@@ -64,6 +63,8 @@ python3 -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09
 The survival model writes `outputs/model/`. Its page shows nationality and language names from `evaluation/code_names.csv` and uses a court × custody baseline fitted under the same decision rule as Cox.
 
 `python3 -m evaluation.provisional_table` writes `nyc_rmv_2022_2026_wide_analysis.csv` for the wide courts. Under the provisional event rule, proceedings with no completion by the cutoff and those coded `C` (change of venue) or `T` (transfer) are censored. Run `python3 -m evaluation` to generate `outputs/report/report.html` and `outputs/report/metrics.json`. The CSV files and generated outputs are gitignored.
+
+After rebuilding the analysis CSV and model, run `python3 -m app.dashboard_snapshot` to refresh the aggregate snapshot used by Streamlit Community Cloud. The bundle contains group summaries, chart values, and fitted model results.
 
 To evaluate Elhadji's prepared table instead, point the evaluator at its `analysis.csv`. The analysis date comes from the table's `as_of` column. A table prepared without `--provisional` or `--rules` holds only pending proceedings, and the evaluator refuses it.
 
