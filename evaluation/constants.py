@@ -3,6 +3,9 @@
 # Minimum number of proceedings for a published group.
 DEFAULT_MIN_GROUP_SIZE = 50
 
+# Minimum number under observation at a displayed point on a custody curve.
+CUSTODY_MIN_AT_RISK = 20
+
 # Later filings are the holdout. Earlier filings fit the baselines.
 DEFAULT_CUTOFF = "2025-01-01"
 

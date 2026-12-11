@@ -39,10 +39,11 @@ def _base(fig: go.Figure, title: str) -> go.Figure:
     return fig
 
 
-def km_figure(curves: pd.DataFrame, title: str) -> go.Figure | None:
+def km_figure(curves: pd.DataFrame, title: str, *, summary: pd.DataFrame | None = None) -> go.Figure | None:
     if curves.empty:
         return None
     max_month = curves["day"].max() / DAYS_PER_MONTH
+    followup = summary.set_index("label").filter(like="at_risk_at_") if summary is not None else pd.DataFrame()
     fig = go.Figure(
         go.Scatter(
             x=[0, max_month],
@@ -83,6 +84,12 @@ def km_figure(curves: pd.DataFrame, title: str) -> go.Figure | None:
         for horizon in HORIZONS:
             if group["day"].iloc[0] <= horizon <= group["day"].iloc[-1]:
                 position = group["day"].searchsorted(horizon, side="right") - 1
+                hover = "%{x:.0f} months<br>%{y:.1%} estimated still open"
+                risk_column = f"at_risk_at_{horizon}"
+                if risk_column in followup and label in followup.index:
+                    count = followup.at[label, risk_column]
+                    if pd.notna(count):
+                        hover += f"<br>{int(count):,} under observation"
                 fig.add_trace(
                     go.Scatter(
                         x=[horizon / DAYS_PER_MONTH],
@@ -93,7 +100,7 @@ def km_figure(curves: pd.DataFrame, title: str) -> go.Figure | None:
                         legendgroup=label,
                         showlegend=False,
                         cliponaxis=False,
-                        hovertemplate="%{x:.0f} months<br>%{y:.1%} still open<extra>%{fullData.name}</extra>",
+                        hovertemplate=hover + "<extra>%{fullData.name}</extra>",
                     )
                 )
     fig.update_xaxes(title_text="Months since filing", tick0=0, dtick=6 if max_month >= 12 else 1,

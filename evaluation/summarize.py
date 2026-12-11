@@ -33,6 +33,8 @@ def describe_groups(
     min_group_size: int = DEFAULT_MIN_GROUP_SIZE,
     horizons=HORIZONS,
     mean_window: int = RESTRICTED_MEAN_DAYS,
+    *,
+    min_at_risk: int | None = None,
 ):
     """Kaplan-Meier summary and curve points for groups large enough to publish.
 
@@ -40,6 +42,9 @@ def describe_groups(
     last follow-up day; `last_followup_day` then bounds it from below. The
     restricted mean over `mean_window` days is reported for every group whose
     curve covers that window.
+
+    When a display minimum is set, the curve stops at the last supported
+    point and the table includes that day and the supported horizon counts.
     """
 
     keys, omitted = published_keys(frame, by, min_group_size)
@@ -63,8 +68,19 @@ def describe_groups(
         }
         for horizon in horizons:
             row[f"still_open_at_{horizon}"] = survival_at(model, horizon)
-        rows.append(row)
         survival = model.survival_function_
+        if min_at_risk is not None:
+            at_risk = model.event_table["at_risk"]
+            survival = survival.loc[at_risk >= min_at_risk]
+            last_supported_day = None if survival.empty else int(survival.index[-1])
+            row["last_supported_day"] = last_supported_day
+            for horizon in horizons:
+                # Between observation times, the next row has the risk set at the horizon.
+                row[f"at_risk_at_{horizon}"] = (
+                    int(at_risk.iloc[at_risk.index.searchsorted(horizon)])
+                    if last_supported_day is not None and horizon <= last_supported_day else None
+                )
+        rows.append(row)
         curves.append(
             pd.DataFrame(
                 {
@@ -87,6 +103,8 @@ def describe_groups(
         "restricted_mean_days",
         *[f"still_open_at_{horizon}" for horizon in horizons],
     ]
+    if min_at_risk is not None:
+        columns.extend(["last_supported_day", *(f"at_risk_at_{horizon}" for horizon in horizons)])
     table = pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)
     curve = pd.concat(curves, ignore_index=True) if curves else pd.DataFrame(columns=["group", "label", "day", "still_open"])
     return table, curve, omitted

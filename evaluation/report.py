@@ -17,6 +17,7 @@ from evaluation.charts import (
 from evaluation.cohort import prepare_cohort, time_split
 from evaluation.constants import (
     ANALYSIS_CSV,
+    CUSTODY_MIN_AT_RISK,
     DAYS_PER_MONTH,
     DEFAULT_CUTOFF,
     DEFAULT_MIN_GROUP_SIZE,
@@ -28,6 +29,7 @@ from evaluation.constants import (
 from evaluation.metrics import c_index, calibration_table, completed_mae, horizons_within_followup
 from evaluation.nationality import STORY_LABEL, STORY_NOTE, fictional_stories, nationality_volume_map
 from evaluation.narrative import (
+    CUSTODY_CURVE_NOTE,
     custody_comparison,
     event_rule_sentence,
     filing_year_sentence,
@@ -65,7 +67,7 @@ def build_report(
     train, test = time_split(cohort.frame, cutoff)
     court_table, court_curves, court_omitted = describe_groups(cohort.frame, "court_code", min_group_size)
     custody_table, custody_curves, custody_omitted = describe_groups(
-        cohort.frame, "custody_status", min_group_size
+        cohort.frame, "custody_status", min_group_size, min_at_risk=CUSTODY_MIN_AT_RISK
     )
     nationality_table, nationality_curves, nationality_omitted = describe_groups(
         cohort.frame, "nationality", min_group_size
@@ -204,12 +206,15 @@ def metrics_payload(report: dict) -> dict:
     return payload
 
 
+MEDIAN_COLUMN = "Median months to completion"
 AVERAGE_COLUMN = f"Average months open, first {followup_label(RESTRICTED_MEAN_DAYS)}"
 
 
 def median_text(reached, days, last_followup) -> str:
-    """A reached median, or the lower bound we do know when it was not reached."""
+    """Display the median or its lower bound within the supported follow-up."""
 
+    if pd.isna(last_followup) or (reached and days > last_followup):
+        return "Insufficient follow-up for a stable estimate"
     if reached:
         return f"{days / DAYS_PER_MONTH:,.1f}"
     lower_bound = math.floor(10 * last_followup / DAYS_PER_MONTH) / 10
@@ -223,26 +228,31 @@ def average_text(days) -> str:
 
 
 def _display_table(table: pd.DataFrame) -> pd.DataFrame:
+    last_followup = table["last_followup_day"]
+    last_supported = table.get("last_supported_day", last_followup)
+    full_curve_supported = last_supported.eq(last_followup)
+    percent_decimals = 1 if "last_supported_day" in table else 0
     horizon_columns = {}
     for horizon in HORIZONS:
         estimates = table[f"still_open_at_{horizon}"]
-        supported = (table["last_followup_day"] >= horizon) | estimates.eq(0)
+        supported = (last_supported >= horizon) | (full_curve_supported & estimates.eq(0))
         horizon_columns[f"Still open at {followup_label(horizon)}"] = estimates.where(supported).map(
-            lambda value: "Not enough follow-up" if pd.isna(value) else f"{value:.0%}"
+            lambda value: "Not enough follow-up" if pd.isna(value) else f"{value:.{percent_decimals}%}"
         )
+    average = table["restricted_mean_days"].where((last_supported >= RESTRICTED_MEAN_DAYS) | full_curve_supported)
     show = pd.DataFrame(
         {
             "Group": table["label"],
             "Proceedings": table["n"].map(lambda value: f"{int(value):,}"),
             "Decided": table["n_completed"].map(lambda value: f"{int(value):,}"),
             **horizon_columns,
-            "Median months to completion": [
+            MEDIAN_COLUMN: [
                 median_text(reached, days, last)
                 for reached, days, last in zip(
-                    table["median_reached"], table["median_days"], table["last_followup_day"]
+                    table["median_reached"], table["median_days"], last_supported
                 )
             ],
-            AVERAGE_COLUMN: table["restricted_mean_days"].map(average_text),
+            AVERAGE_COLUMN: average.map(average_text),
         }
     )
     return show
@@ -412,8 +422,13 @@ def render_html(report: dict) -> str:
     )
     for key, label in (("court", "court"), ("custody", "custody status")):
         table = report[f"{key}_table"]
+        custody_followup = key == "custody" and "last_supported_day" in table
+        figure = km_figure(
+            report[f"{key}_curves"], f"Share still open, by {label}", summary=table if custody_followup else None
+        )
         group_body += (
-            take_figure(km_figure(report[f"{key}_curves"], f"Share still open, by {label}"))
+            take_figure(figure)
+            + (f"<p>{html.escape(CUSTODY_CURVE_NOTE)}</p>" if custody_followup and figure is not None else "")
             + (take_figure(volume_bars(table, f"Proceedings by {label}")) if not table.empty else "")
             + _detail_html(
                 f"Duration estimates and counts by {label}",

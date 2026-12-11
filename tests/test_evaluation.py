@@ -416,6 +416,40 @@ def test_still_open_chart_marks_supported_horizons_in_months():
     markers = [(trace.name, trace.x[0], trace.y[0]) for trace in figure.data if trace.mode == "markers"]
     assert markers == [("Longer", 12, 0.8), ("Longer", 24, 0.8), ("Shorter", 12, 1)]
     assert figure.layout.xaxis.title.text == "Months since filing"
+
+
+def test_custody_curve_and_median_use_the_supported_followup():
+    from evaluation.charts import km_figure
+    from evaluation.constants import CUSTODY_MIN_AT_RISK
+    from evaluation.report import _display_table
+
+    # Day 365 falls between observations, and the day 730 event shares a time with a marker.
+    followup = [
+        (100, 0, 40), (360, 1, 3), (400, 0, 2), (730, 1, 1), (760, 0, 4), (800, 0, 19), (900, 1, 1),
+    ]
+    frame = pd.DataFrame(
+        [("Detained", day, event) for day, event, count in followup for _ in range(count)]
+        + [("Released", 300, 0)] * 6 + [("Released", 900, 0)] * 19,
+        columns=["custody_status", "duration_days", "event"],
+    )
+    table, curves, _ = describe_groups(frame, "custody_status", min_group_size=20, min_at_risk=CUSTODY_MIN_AT_RISK)
+    assert curves.groupby("label")["day"].max().to_dict() == {"Detained": 800, "Released": 300}
+    detained = table.set_index("label").loc["Detained"]
+    assert detained["median_days"] == 900
+    assert detained["at_risk_at_365"] == 27
+    assert detained["at_risk_at_730"] == 25
+
+    figure = km_figure(curves, "Share still open", summary=table)
+    markers = [trace for trace in figure.data if trace.mode == "markers"]
+    assert [trace.x[0] for trace in markers] == [12, 24]
+    assert [trace.y[0] for trace in markers] == pytest.approx([0.9, 0.864])
+    assert "27 under observation" in markers[0].hovertemplate
+    assert "25 under observation" in markers[1].hovertemplate
+
+    shown = _display_table(table).set_index("Group")
+    assert shown.loc["Detained", "Median months to completion"] == "Insufficient follow-up for a stable estimate"
+    assert shown.loc["Released", "Median months to completion"] == "More than 9.8 (over half still open)"
+    assert shown.loc["Released", "Still open at 1 year"] == "Not enough follow-up"
     assert figure.layout.yaxis.range == (0, 1)
     assert figure.layout.yaxis.tickformat == ".0%"
     assert tuple(figure.data[0].y) == (0.5, 0.5)

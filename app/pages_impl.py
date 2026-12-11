@@ -36,13 +36,15 @@ from evaluation.model_results import (
     reference_sentence,
     scores_table,
 )
-from evaluation.narrative import event_rule_sentence, median_note, omission_sentence
+from evaluation.narrative import CUSTODY_CURVE_NOTE, event_rule_sentence, median_note, omission_sentence
 from evaluation.nationality import STORY_LABEL, STORY_NOTE, fictional_stories, nationality_volume_map
 from evaluation.outcomes import (
     OUTCOME_ORDER, PENDING_OUTCOME, RELEASED_OUTCOME_INTRO, released_outcome_sentence,
 )
 from evaluation.report import (
+    AVERAGE_COLUMN,
     BASELINE_LABELS,
+    MEDIAN_COLUMN,
     OUTCOME_INTRO,
     YEAR_CAVEAT,
     _display_table,
@@ -198,19 +200,30 @@ def page_groups() -> None:
     by = st.radio("Group by", ["Court", "Custody status"], horizontal=True)
     key = "court" if by == "Court" else "custody"
     table = report[f"{key}_table"]
-    figure = km_figure(report[f"{key}_curves"], f"Share still open, by {by.lower()}")
+    custody_followup = key == "custody" and "last_supported_day" in table
+    figure = km_figure(
+        report[f"{key}_curves"], f"Share still open, by {by.lower()}", summary=table if custody_followup else None
+    )
     if figure is None:
         st.info("No group met the minimum size for this view.")
     else:
         show_chart(figure, key="group-duration")
-        st.caption(
-            "Hover over the 12- and 24-month dots for estimates at those points. "
-            "The dashed 50% line marks the median where a curve reaches it."
-        )
+        caption = "Hover over the 12- and 24-month dots for estimates."
+        if custody_followup:
+            caption = f"{CUSTODY_CURVE_NOTE} Hover over the 12- and 24-month dots for estimates and counts."
+        st.caption(f"{caption} The dashed 50% line marks the median where a curve reaches it.")
+    if not table.empty:
         show_chart(volume_bars(table, f"Proceedings by {by.lower()}"), key="group-volume")
         with st.expander("Duration estimates and counts"):
             st.caption(MEDIAN_NOTE)
-            st.dataframe(_display_table(table), hide_index=True, width="stretch")
+            columns = None
+            if custody_followup:
+                columns = {
+                    "Group": st.column_config.TextColumn(width=115),
+                    MEDIAN_COLUMN: st.column_config.TextColumn(width=275),
+                    AVERAGE_COLUMN: st.column_config.TextColumn("Avg. months, first 3 years", width=170),
+                }
+            st.dataframe(_display_table(table), column_config=columns, hide_index=True, width="stretch")
     if report["custody_omitted"] or report["court_omitted"]:
         st.caption(omission_sentence(report["custody_omitted"], report["court_omitted"], report["min_group_size"]))
     render_footer()

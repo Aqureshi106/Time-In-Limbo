@@ -34,7 +34,8 @@ Ashir's evaluation slice reads that table and:
 - does not use nationality as a baseline input
 - fits baselines on filings before 2025-01-01 and checks them on later filings
 - writes a report and serves a Streamlit dashboard, including a Cox Model page that reads the model's saved results
-- reports a median only where half of a group has been decided. Elsewhere it shows the lower bound ("more than N days") and, for every group followed for three years, the restricted mean: the average days open during the first three years
+- shows the median where the estimated share still open reaches 50%, along with the estimated average time open during the first three years where follow-up supports it
+- ends each custody curve when fewer than 20 proceedings are still under observation, shows follow-up counts at 12 and 24 months, and flags medians that rely on the sparse tail
 
 Valentina's survival model (`model/survival_model.py`) fits a Cox proportional hazards model on court, custody status, attorney on record, nationality and language, and scores it against a court x custody Kaplan-Meier baseline with the same C-index. First results and open questions are in [model/RESULTS.md](model/RESULTS.md).
 

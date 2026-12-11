@@ -4,7 +4,12 @@ from __future__ import annotations
 
 import pandas as pd
 
-from evaluation.constants import DAYS_PER_MONTH, RESTRICTED_MEAN_DAYS
+from evaluation.constants import CUSTODY_MIN_AT_RISK, DAYS_PER_MONTH, HORIZONS, RESTRICTED_MEAN_DAYS
+
+
+CUSTODY_CURVE_NOTE = (
+    f"Each custody line ends when fewer than {CUSTODY_MIN_AT_RISK} proceedings are still under observation."
+)
 
 
 def followup_label(days: int) -> str:
@@ -15,11 +20,14 @@ def followup_label(days: int) -> str:
 
 
 def _median_phrase(row: pd.Series) -> str:
+    last_day = row.get("last_supported_day", row["last_followup_day"])
+    if pd.isna(last_day) or (row["median_reached"] and row["median_days"] > last_day):
+        return "too uncertain to estimate with the available follow-up"
     if bool(row["median_reached"]):
         return f"{row['median_days'] / DAYS_PER_MONTH:,.1f} months"
     return (
-        f"more than {row['last_followup_day'] / DAYS_PER_MONTH:,.1f} months "
-        "(over half were still open at the last follow-up, so the exact median is not known yet)"
+        f"more than {last_day / DAYS_PER_MONTH:,.1f} months "
+        "(the estimated share still open stayed above 50%)"
     )
 
 
@@ -27,6 +35,10 @@ def _average_phrase(detained: pd.Series, never: pd.Series, window: int) -> str:
     values = (detained.get("restricted_mean_days"), never.get("restricted_mean_days"))
     if any(value is None or pd.isna(value) for value in values):
         return ""
+    for row in (detained, never):
+        last_day = row.get("last_supported_day", row["last_followup_day"])
+        if pd.isna(last_day) or last_day < min(window, row["last_followup_day"]):
+            return ""
     return (
         f"Within the first {followup_label(window)}, detained proceedings were open "
         f"{values[0] / DAYS_PER_MONTH:,.1f} months on average and never-detained proceedings "
@@ -43,16 +55,23 @@ def custody_comparison(summary: pd.DataFrame, window: int = RESTRICTED_MEAN_DAYS
         return None
     detained = indexed.loc[by_lower["detained"]]
     never = indexed.loc[by_lower["never detained"]]
+    comparisons = []
+    for horizon in HORIZONS:
+        risk_column = f"at_risk_at_{horizon}"
+        if risk_column in indexed and (pd.isna(detained[risk_column]) or pd.isna(never[risk_column])):
+            continue
+        estimate_column = f"still_open_at_{horizon}"
+        comparisons.append(
+            f"At {followup_label(horizon)}, the estimated shares still open were "
+            f"{detained[estimate_column]:.0%} for detained proceedings and "
+            f"{never[estimate_column]:.0%} for never-detained proceedings. "
+        )
     return (
-        "The Kaplan-Meier median time to completion is "
-        f"{_median_phrase(detained)} for detained proceedings and "
-        f"{_median_phrase(never)} for never-detained proceedings. "
-        f"At one year, {detained['still_open_at_365']:.0%} of detained proceedings "
-        f"and {never['still_open_at_365']:.0%} of never-detained proceedings were still open. "
-        f"At two years, those shares are {detained['still_open_at_730']:.0%} and "
-        f"{never['still_open_at_730']:.0%}. "
-        f"{_average_phrase(detained, never, window)}"
-        "This is a group difference, not a causal effect of detention."
+        "The Kaplan-Meier median time to completion for detained proceedings is "
+        f"{_median_phrase(detained)}. For never-detained proceedings it is {_median_phrase(never)}. "
+        + "".join(comparisons)
+        + _average_phrase(detained, never, window)
+        + "These estimates describe differences between custody groups."
     )
 
 
@@ -104,13 +123,10 @@ def largest_gap_sentence(calibration: pd.DataFrame) -> str | None:
 
 def median_note(window: int = RESTRICTED_MEAN_DAYS) -> str:
     return (
-        "A median exists only once half of a group has been decided. Filings start in 2022 and "
-        "follow-up ends on the analysis date, so groups that move slowly, or that many proceedings "
-        "leave by transfer or change of venue, have not reached that point yet. For them the table "
-        "gives the observed follow-up as a lower bound. The average is the estimated time open "
-        f"during the first {followup_label(window)} after filing. It uses the same curve and counts "
-        "censored proceedings for as long as they were followed. Estimates require enough "
-        "follow-up to support each time point."
+        "The median is when the estimated share still open first reaches 50%. The table can give "
+        "a lower bound when the curve stays above 50%. The average is the estimated time open "
+        f"during the first {followup_label(window)} after filing. Censored proceedings contribute "
+        "for as long as they were followed."
     )
 
 
