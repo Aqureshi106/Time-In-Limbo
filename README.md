@@ -8,9 +8,11 @@ Time in Limbo is an interactive Streamlit dashboard that follows **830,098 immig
 
 ## Dashboard preview
 
-**Overview and cohort counts**
+**Overview**
 
-![Time in Limbo overview showing 830,098 proceedings across four courts, with counts of recorded decisions and censoring](docs/screenshots/dashboard-overview.png)
+Overview introduces the four-court cohort and includes five stories labeled as fictional illustrations.
+
+![Time in Limbo Overview showing 830,098 proceedings, filing cohorts, and fictional illustrations](docs/screenshots/dashboard-overview.png)
 
 **Released outcomes**
 
@@ -31,7 +33,7 @@ Ashir's evaluation slice reads that table and:
 - omits groups with fewer than 50 proceedings from published breakdowns
 - does not use nationality as a baseline input
 - fits baselines on filings before 2025-01-01 and checks them on later filings
-- writes a report and serves a Streamlit dashboard, including a Survival model page that reads the model's saved results
+- writes a report and serves a Streamlit dashboard, including a Cox Model page that reads the model's saved results
 - reports a median only where half of a group has been decided. Elsewhere it shows the lower bound ("more than N days") and, for every group followed for three years, the restricted mean: the average days open during the first three years
 
 Valentina's survival model (`model/survival_model.py`) fits a Cox proportional hazards model on court, custody status, attorney on record, nationality and language, and scores it against a court x custody Kaplan-Meier baseline with the same C-index. First results and open questions are in [model/RESULTS.md](model/RESULTS.md).

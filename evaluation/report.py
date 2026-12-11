@@ -363,6 +363,7 @@ def render_html(report: dict) -> str:
         return block
 
     excluded = report["excluded"]
+    nationality_table = report["nationality_table"]
     cohort_body = (
         "<p>A row is one removal proceeding. event and duration_days come from the analysis table. "
         "event = 1 means the proceeding was decided. event = 0 means it is censored: still pending, "
@@ -382,6 +383,17 @@ def render_html(report: dict) -> str:
         f"<li>Dropped for an invalid event or duration: {excluded['invalid_event'] + excluded['missing_duration'] + excluded['negative_duration']:,}</li>"
         "</ul>"
     )
+    stories = fictional_stories(nationality_table)
+    if stories:
+        cohort_body += (
+            "<h3>What the wait can feel like</h3>"
+            f"<p>{html.escape(STORY_NOTE)}</p>"
+            + "".join(
+                f"<p><strong>{html.escape(STORY_LABEL)} · {html.escape(name)} · "
+                f"{html.escape(nationality)}.</strong> {html.escape(story)}</p>"
+                for name, nationality, story in stories
+            )
+        )
     group_notes = "".join(
         f"<p>{html.escape(note)}</p>" for note in report["notes"] if note.startswith("The Kaplan-Meier")
     )
@@ -418,7 +430,6 @@ def render_html(report: dict) -> str:
         omitted_text = (
             f"{omitted} nationality groups were omitted. Their names and sizes are not shown."
         )
-    nationality_table = report["nationality_table"]
     map_figure, unmapped = nationality_volume_map(nationality_table)
     nationality_body = f"<p>{html.escape(omitted_text)}</p>"
     if map_figure is not None:
@@ -430,17 +441,6 @@ def render_html(report: dict) -> str:
     if not unmapped.empty:
         labels = ", ".join(f"{row.label} ({row.n:,})" for row in unmapped.itertuples(index=False))
         nationality_body += f"<p>Published groups outside the map include {html.escape(labels)}.</p>"
-    stories = fictional_stories(nationality_table)
-    if stories:
-        nationality_body += (
-            "<h3>What the wait can feel like</h3>"
-            f"<p>{html.escape(STORY_NOTE)}</p>"
-            + "".join(
-                f"<p><strong>{html.escape(STORY_LABEL)} · {html.escape(name)} · "
-                f"{html.escape(nationality)}.</strong> {html.escape(story)}</p>"
-                for name, nationality, story in stories
-            )
-        )
     nationality_body += (
         take_figure(
             km_figure(

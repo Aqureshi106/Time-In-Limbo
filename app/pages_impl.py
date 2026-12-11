@@ -158,6 +158,18 @@ def page_cohort() -> None:
         "The cohort covers 26 Federal Plaza, Broadway, Varick, and Newark. Earlier filings fit the "
         "baselines. Later filings test them."
     )
+    stories = fictional_stories(report["nationality_table"])
+    if stories:
+        st.subheader("What the wait can feel like")
+        st.caption(STORY_NOTE)
+        for offset in range(0, len(stories), 2):
+            columns = st.columns(2)
+            for column, (name, nationality, story) in zip(columns, stories[offset:offset + 2]):
+                with column.container(border=True):
+                    st.caption(STORY_LABEL)
+                    st.markdown(f"**{name} · {nationality}**")
+                    st.markdown(story)
+
     with st.expander("Cohort definition, counts, and exclusions"):
         st.markdown(
             f"""
@@ -285,18 +297,6 @@ def page_nationality() -> None:
         labels = ", ".join(f"{row.label} ({row.n:,})" for row in unmapped.itertuples(index=False))
         st.caption(f"Published groups outside the map: {labels}.")
 
-    stories = fictional_stories(table)
-    if stories:
-        st.subheader("What the wait can feel like")
-        st.caption(STORY_NOTE)
-        for offset in range(0, len(stories), 2):
-            columns = st.columns(2)
-            for column, (name, nationality, story) in zip(columns, stories[offset:offset + 2]):
-                with column.container(border=True):
-                    st.caption(STORY_LABEL)
-                    st.markdown(f"**{name} · {nationality}**")
-                    st.markdown(story)
-
     curves = chart_curves(
         table, report["nationality_curves"], NATIONALITY_CHART_LIMIT
     )
@@ -354,7 +354,7 @@ Calibration compares the predicted and observed share still open among proceedin
 
 
 def page_model() -> None:
-    st.title("Survival model")
+    st.title("Cox Model")
     results = load_model_results(_repo_root() / MODEL_OUTPUT_DIR)
     if results is None or not results["runs"]:
         snapshot = _bundled_snapshot()
@@ -362,7 +362,7 @@ def page_model() -> None:
             results = snapshot["model"]
     if results is None or not results["runs"]:
         st.info(
-            "The survival model has not been run on this machine yet. From the repo root, run "
+            "The Cox model has not been run on this machine yet. From the repo root, run "
             "`python -m model.survival_model --csv nyc_rmv_2022_2026_wide.csv --as-of 2026-09-30`, "
             "then reload this page. It takes a few minutes."
         )

@@ -38,7 +38,7 @@ navigation = st.navigation(
         ],
         "Model evaluation": [
             st.Page(page_baselines, title="Baseline check"),
-            st.Page(page_model, title="Survival model"),
+            st.Page(page_model, title="Cox Model"),
         ],
     }
 )

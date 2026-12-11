@@ -181,7 +181,7 @@ class DashboardPageTests(unittest.TestCase):
                 page = AppTest.from_file(str(runner))
                 page.run(timeout=30)
                 self.assertEqual(len(page.exception), 0)
-                self.assertEqual(page.title[0].value, "Survival model")
+                self.assertEqual(page.title[0].value, "Cox Model")
                 self.assertEqual(len(page.dataframe), 4)  # scores, core ratios, nationality ratios, periods
                 page.radio[0].set_value("Without nationality and language").run(timeout=30)
                 self.assertEqual(len(page.exception), 0)

@@ -7,6 +7,7 @@ from streamlit.testing.v1 import AppTest
 
 from app import pages_impl
 from app.dashboard_snapshot import SNAPSHOT_PATH, read_snapshot
+from evaluation.nationality import STORY_LABEL
 
 
 def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypatch):
@@ -24,10 +25,15 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
         assert at.get("plotly_chart")
         if page == "cohort":
             assert at.metric[0].value == f"{snapshot['report']['analysis_rows']:,}"
+            assert any(heading.value == "What the wait can feel like" for heading in at.subheader)
+            assert sum(caption.value == STORY_LABEL for caption in at.caption) == 5
         if page == "outcomes":
             at.radio[0].set_value("Released custody group").run(timeout=30)
             assert not at.exception
             assert at.get("plotly_chart")
+        if page == "nationality":
+            assert all(heading.value != "What the wait can feel like" for heading in at.subheader)
+            assert all(caption.value != STORY_LABEL for caption in at.caption)
         if page == "model":
             assert not at.info
             assert at.get("imgs")
