@@ -1,0 +1,973 @@
+{
+  "start": "2022-01-01",
+  "cutoff": "2026-10-01",
+  "minimum": 50,
+  "courts": {
+    "NEW": {
+      "eligible": {
+        "removal": 32535,
+        "absent": 24788,
+        "relief": 569,
+        "dismissed": 2559,
+        "terminated": 3396,
+        "decisions": 41258
+      },
+      "matched": {
+        "removal": 26616,
+        "absent": 21430,
+        "relief": 356,
+        "dismissed": 1100,
+        "terminated": 697,
+        "decisions": 30631
+      },
+      "judges": [
+        {
+          "judge": "Akalski, Maria I.",
+          "decisions": 2690,
+          "removal": 2415,
+          "dismissed": 89,
+          "absent": 1430
+        },
+        {
+          "judge": "Bailey, Richard",
+          "decisions": 156,
+          "removal": 96
+        },
+        {
+          "judge": "Bates, Donna",
+          "decisions": 85
+        },
+        {
+          "judge": "Chen, Shana W.",
+          "decisions": 3543,
+          "removal": 3215,
+          "dismissed": 170,
+          "terminated": 52,
+          "absent": 2922
+        },
+        {
+          "judge": "Cheng, David",
+          "decisions": 673,
+          "removal": 498,
+          "terminated": 85,
+          "absent": 401
+        },
+        {
+          "judge": "Counihan, Brian",
+          "decisions": 599
+        },
+        {
+          "judge": "Finston, Leo A.",
+          "decisions": 735,
+          "removal": 522,
+          "dismissed": 121
+        },
+        {
+          "judge": "Lane, Nicole",
+          "decisions": 3562,
+          "removal": 3141,
+          "relief": 63,
+          "dismissed": 70,
+          "terminated": 67,
+          "absent": 2367
+        },
+        {
+          "judge": "Lechtrecker, Kerri",
+          "decisions": 1057,
+          "removal": 946,
+          "absent": 791
+        },
+        {
+          "judge": "Mannion, Steve",
+          "decisions": 178
+        },
+        {
+          "judge": "Moore, Carol",
+          "decisions": 1158,
+          "removal": 1075,
+          "absent": 890
+        },
+        {
+          "judge": "Mullican, Leila Mcneill.",
+          "decisions": 2028,
+          "removal": 1803,
+          "relief": 91,
+          "absent": 1532
+        },
+        {
+          "judge": "Nazaire, Karen",
+          "decisions": 1711,
+          "removal": 1264,
+          "absent": 916
+        },
+        {
+          "judge": "Neal, Michael M.",
+          "decisions": 1978,
+          "removal": 1782,
+          "absent": 1531
+        },
+        {
+          "judge": "Picione, Anthony",
+          "decisions": 510,
+          "removal": 412,
+          "absent": 275
+        },
+        {
+          "judge": "Pierro, Laura N.",
+          "decisions": 133
+        },
+        {
+          "judge": "Ranasinghe, Arya S.",
+          "decisions": 475
+        },
+        {
+          "judge": "Rastegar, Ramin",
+          "decisions": 3378,
+          "removal": 2932,
+          "dismissed": 320,
+          "terminated": 52,
+          "absent": 2511
+        },
+        {
+          "judge": "Riefkohl, Alberto J.",
+          "decisions": 1829,
+          "removal": 1587,
+          "terminated": 184,
+          "absent": 1534
+        },
+        {
+          "judge": "Rubin, Shifra",
+          "decisions": 424,
+          "removal": 300
+        },
+        {
+          "judge": "Ryan, Dennis",
+          "decisions": 3102,
+          "removal": 2830,
+          "dismissed": 57,
+          "absent": 2468
+        },
+        {
+          "judge": "Wilson, Tamar H.",
+          "decisions": 416,
+          "removal": 290,
+          "absent": 219
+        }
+      ]
+    },
+    "NYB": {
+      "eligible": {
+        "removal": 52300,
+        "absent": 33858,
+        "relief": 4089,
+        "dismissed": 6098,
+        "terminated": 2250,
+        "decisions": 66393
+      },
+      "matched": {
+        "removal": 39973,
+        "absent": 27431,
+        "relief": 3655,
+        "dismissed": 3832,
+        "terminated": 985,
+        "decisions": 49881
+      },
+      "judges": [
+        {
+          "judge": "Bartleson, Thomas",
+          "decisions": 2012,
+          "removal": 1574,
+          "relief": 249,
+          "dismissed": 112,
+          "absent": 1295
+        },
+        {
+          "judge": "Bratton, Scott",
+          "decisions": 1001,
+          "removal": 802,
+          "dismissed": 96,
+          "absent": 466
+        },
+        {
+          "judge": "Brennan, Noel A.",
+          "decisions": 1226,
+          "removal": 614,
+          "dismissed": 377
+        },
+        {
+          "judge": "Burns, John",
+          "decisions": 2241,
+          "removal": 2026,
+          "dismissed": 163,
+          "absent": 1781
+        },
+        {
+          "judge": "Calvelli, Andrew",
+          "decisions": 1307,
+          "removal": 968,
+          "relief": 185,
+          "dismissed": 101,
+          "absent": 529
+        },
+        {
+          "judge": "Cassin, Olivia L.",
+          "decisions": 878,
+          "removal": 271,
+          "dismissed": 199,
+          "terminated": 222
+        },
+        {
+          "judge": "Christensen, Jesse B.",
+          "decisions": 2387,
+          "removal": 1936,
+          "relief": 177,
+          "dismissed": 190,
+          "absent": 709
+        },
+        {
+          "judge": "Chung, Jennifer",
+          "decisions": 2672,
+          "removal": 2096,
+          "relief": 306,
+          "dismissed": 138,
+          "absent": 1303
+        },
+        {
+          "judge": "Diao, Anna",
+          "decisions": 1863,
+          "removal": 1563,
+          "relief": 126,
+          "dismissed": 67,
+          "absent": 1036
+        },
+        {
+          "judge": "Dodd, Diane",
+          "decisions": 1579,
+          "removal": 1419,
+          "dismissed": 89,
+          "absent": 1188
+        },
+        {
+          "judge": "Grogan, Edward",
+          "decisions": 808,
+          "removal": 693,
+          "dismissed": 53,
+          "absent": 607
+        },
+        {
+          "judge": "Gundlach, Robert",
+          "decisions": 2339,
+          "removal": 1694,
+          "relief": 377,
+          "dismissed": 164,
+          "absent": 1208
+        },
+        {
+          "judge": "Habib, Fayaz",
+          "decisions": 1784,
+          "removal": 1575,
+          "relief": 73,
+          "dismissed": 80,
+          "absent": 939
+        },
+        {
+          "judge": "Krasinski, Carolyn",
+          "decisions": 1261,
+          "removal": 1014,
+          "relief": 91,
+          "dismissed": 94,
+          "absent": 754
+        },
+        {
+          "judge": "Laforest, Brigitte",
+          "decisions": 1316,
+          "removal": 993,
+          "relief": 96,
+          "dismissed": 156,
+          "absent": 836
+        },
+        {
+          "judge": "Lawrence, Clayton",
+          "decisions": 275
+        },
+        {
+          "judge": "Lazare-Raphael, Shirley",
+          "decisions": 2731,
+          "removal": 2115,
+          "relief": 230,
+          "dismissed": 223,
+          "terminated": 88,
+          "absent": 1086
+        },
+        {
+          "judge": "Lebreton, Tanawa",
+          "decisions": 1097,
+          "removal": 878,
+          "relief": 100,
+          "absent": 572
+        },
+        {
+          "judge": "Lee, Kalenna",
+          "decisions": 1399,
+          "removal": 1173,
+          "relief": 65,
+          "dismissed": 108,
+          "absent": 746
+        },
+        {
+          "judge": "Lloyd, Michael",
+          "decisions": 259
+        },
+        {
+          "judge": "Martinez Soler, Dianna Michelle.",
+          "decisions": 778,
+          "removal": 266,
+          "relief": 189,
+          "dismissed": 166,
+          "terminated": 88,
+          "absent": 183
+        },
+        {
+          "judge": "Mccarthy, James M.",
+          "decisions": 2145,
+          "removal": 1701,
+          "relief": 128,
+          "dismissed": 232,
+          "absent": 1311
+        },
+        {
+          "judge": "Mckee, James",
+          "decisions": 2740,
+          "removal": 2488,
+          "dismissed": 139,
+          "absent": 1458
+        },
+        {
+          "judge": "Moore, Carol",
+          "decisions": 2127,
+          "removal": 1757,
+          "relief": 109,
+          "dismissed": 210,
+          "absent": 928
+        },
+        {
+          "judge": "Navarro, Maria E.",
+          "decisions": 839,
+          "removal": 603,
+          "dismissed": 149
+        },
+        {
+          "judge": "Perl, Adam",
+          "decisions": 3228,
+          "removal": 2743,
+          "relief": 183,
+          "dismissed": 168,
+          "absent": 1563
+        },
+        {
+          "judge": "Poczter, Aviva L.",
+          "decisions": 1997,
+          "removal": 1631,
+          "relief": 122,
+          "dismissed": 90,
+          "terminated": 78,
+          "absent": 1251
+        },
+        {
+          "judge": "Ranasinghe, Arya S.",
+          "decisions": 513
+        },
+        {
+          "judge": "Sanon, Chevone Teranza.",
+          "decisions": 1707,
+          "removal": 1528,
+          "relief": 91,
+          "absent": 1308
+        },
+        {
+          "judge": "Schoppert, Douglas B.",
+          "decisions": 304,
+          "removal": 221
+        },
+        {
+          "judge": "Stephens, Christopher",
+          "decisions": 378
+        },
+        {
+          "judge": "Taylor, Khalilah",
+          "decisions": 250,
+          "removal": 184
+        },
+        {
+          "judge": "Weintraub, Jacob",
+          "decisions": 200
+        },
+        {
+          "judge": "Weisert, Thomas",
+          "decisions": 239
+        },
+        {
+          "judge": "Xu, ShaSha",
+          "decisions": 1798,
+          "removal": 1570,
+          "relief": 54,
+          "dismissed": 80,
+          "absent": 1277
+        }
+      ]
+    },
+    "NYC": {
+      "eligible": {
+        "removal": 69959,
+        "absent": 52378,
+        "relief": 3572,
+        "dismissed": 4878,
+        "terminated": 2805,
+        "decisions": 82431
+      },
+      "matched": {
+        "removal": 53741,
+        "absent": 42447,
+        "relief": 3176,
+        "dismissed": 2930,
+        "terminated": 1100,
+        "decisions": 61915
+      },
+      "judges": [
+        {
+          "judge": "Adams, Lori",
+          "decisions": 910,
+          "removal": 539,
+          "relief": 235,
+          "dismissed": 85
+        },
+        {
+          "judge": "Baez, Lucy",
+          "decisions": 594
+        },
+        {
+          "judge": "Berich, Watson",
+          "decisions": 158
+        },
+        {
+          "judge": "Bowens, Tanisha",
+          "decisions": 99,
+          "removal": 99
+        },
+        {
+          "judge": "Burns, John",
+          "decisions": 246
+        },
+        {
+          "judge": "Chugh, Amit",
+          "decisions": 87
+        },
+        {
+          "judge": "Cohen, Raisa",
+          "decisions": 184
+        },
+        {
+          "judge": "Crawford, Carol A.",
+          "decisions": 1474,
+          "removal": 1374,
+          "absent": 1259
+        },
+        {
+          "judge": "Cusmano, Christopher",
+          "decisions": 437
+        },
+        {
+          "judge": "Dandelet, Kyle",
+          "decisions": 1889,
+          "removal": 1665,
+          "relief": 71,
+          "terminated": 99
+        },
+        {
+          "judge": "Douchy, Evalyn P.",
+          "decisions": 1384,
+          "removal": 1105,
+          "relief": 106,
+          "dismissed": 111
+        },
+        {
+          "judge": "Ehrens, Lisa",
+          "decisions": 1538,
+          "removal": 1305,
+          "relief": 177
+        },
+        {
+          "judge": "Factor, Samuel M.",
+          "decisions": 1956,
+          "removal": 1854,
+          "absent": 1716
+        },
+        {
+          "judge": "Farber, Lauren T.",
+          "decisions": 174
+        },
+        {
+          "judge": "Gillman, Marla",
+          "decisions": 232
+        },
+        {
+          "judge": "Golovnin, Lena",
+          "decisions": 954,
+          "removal": 842,
+          "absent": 635
+        },
+        {
+          "judge": "Gordon, Cynthia",
+          "decisions": 567
+        },
+        {
+          "judge": "Gordon-Uruakpa, Vivienne E.",
+          "decisions": 629,
+          "removal": 364,
+          "relief": 148
+        },
+        {
+          "judge": "Harbeck, Dorothy A.",
+          "decisions": 920,
+          "removal": 695,
+          "relief": 134,
+          "absent": 376
+        },
+        {
+          "judge": "Holloway, Richard",
+          "decisions": 247
+        },
+        {
+          "judge": "Hristova, Linda",
+          "decisions": 447
+        },
+        {
+          "judge": "Igoe, Alison",
+          "decisions": 103
+        },
+        {
+          "judge": "Jeannopoulos, Amanda",
+          "decisions": 1426,
+          "removal": 1069,
+          "relief": 133,
+          "dismissed": 157,
+          "absent": 909
+        },
+        {
+          "judge": "Johnson-Papillo, Carrie C.",
+          "decisions": 2184,
+          "removal": 1820,
+          "dismissed": 246,
+          "terminated": 50,
+          "absent": 1404
+        },
+        {
+          "judge": "Jones, David M.",
+          "decisions": 157,
+          "removal": 157
+        },
+        {
+          "judge": "Kanellakos, Thanos",
+          "decisions": 98
+        },
+        {
+          "judge": "Kessler, Elizabeth A.",
+          "decisions": 92,
+          "removal": 92,
+          "absent": 92
+        },
+        {
+          "judge": "Khan, Amiena A.",
+          "decisions": 361,
+          "removal": 308
+        },
+        {
+          "judge": "Kilker, Jean M.",
+          "decisions": 441
+        },
+        {
+          "judge": "Kim, David",
+          "decisions": 787,
+          "removal": 589,
+          "dismissed": 110
+        },
+        {
+          "judge": "Kitchen, James",
+          "decisions": 369
+        },
+        {
+          "judge": "Klahr, Deborah E.",
+          "decisions": 2235,
+          "removal": 2022,
+          "dismissed": 118,
+          "absent": 1635
+        },
+        {
+          "judge": "Kouris, Theodora N.",
+          "decisions": 1077,
+          "removal": 907,
+          "dismissed": 113
+        },
+        {
+          "judge": "Lee-Lo, Adrien",
+          "decisions": 417
+        },
+        {
+          "judge": "Leeds, Frederic G.",
+          "decisions": 566,
+          "removal": 414,
+          "relief": 93,
+          "absent": 246
+        },
+        {
+          "judge": "Lipiec, Keith",
+          "decisions": 66,
+          "removal": 66
+        },
+        {
+          "judge": "Little, Anna C.",
+          "decisions": 2809,
+          "removal": 2338,
+          "relief": 331,
+          "terminated": 56,
+          "absent": 1346
+        },
+        {
+          "judge": "Loprest, F. James, JR.",
+          "decisions": 986,
+          "removal": 836,
+          "relief": 89,
+          "absent": 346
+        },
+        {
+          "judge": "Lurye, Maria",
+          "decisions": 375,
+          "removal": 153,
+          "relief": 111
+        },
+        {
+          "judge": "Maiellano, Gioia",
+          "decisions": 1653,
+          "removal": 1579,
+          "absent": 1507
+        },
+        {
+          "judge": "Mcdermott, William",
+          "decisions": 127
+        },
+        {
+          "judge": "Mcfarland, Michael G.",
+          "decisions": 1759,
+          "removal": 1598,
+          "relief": 97,
+          "absent": 650
+        },
+        {
+          "judge": "Mishkin, Marion S",
+          "decisions": 67
+        },
+        {
+          "judge": "Moskow, Robert",
+          "decisions": 85
+        },
+        {
+          "judge": "Nassar, Dania",
+          "decisions": 2278,
+          "removal": 1875,
+          "relief": 211,
+          "dismissed": 81,
+          "absent": 1622
+        },
+        {
+          "judge": "Nazaire, Karen",
+          "decisions": 2429,
+          "removal": 1918,
+          "dismissed": 348,
+          "terminated": 91,
+          "absent": 1695
+        },
+        {
+          "judge": "Nelson, Barbara A.",
+          "decisions": 2178,
+          "removal": 1998,
+          "dismissed": 56,
+          "terminated": 51,
+          "absent": 1824
+        },
+        {
+          "judge": "Niburg, Rebecca",
+          "decisions": 127
+        },
+        {
+          "judge": "Peal, Tiesha",
+          "decisions": 4299,
+          "removal": 3998,
+          "relief": 87,
+          "dismissed": 126,
+          "absent": 3311
+        },
+        {
+          "judge": "Pieters, Edwin",
+          "decisions": 51
+        },
+        {
+          "judge": "Reingold, Jonathan",
+          "decisions": 1841,
+          "removal": 1573,
+          "dismissed": 72,
+          "terminated": 94,
+          "absent": 1431
+        },
+        {
+          "judge": "Rey Caldas, Carmen",
+          "decisions": 382,
+          "removal": 289
+        },
+        {
+          "judge": "Rubenstein, John S.",
+          "decisions": 250
+        },
+        {
+          "judge": "Sagesse, Cathy",
+          "decisions": 1673,
+          "removal": 1501,
+          "relief": 58,
+          "absent": 1195
+        },
+        {
+          "judge": "Samuels, Laurie",
+          "decisions": 302
+        },
+        {
+          "judge": "Segal, Alice",
+          "decisions": 1413,
+          "removal": 1310
+        },
+        {
+          "judge": "Siemietkowski, John",
+          "decisions": 2226,
+          "removal": 1971,
+          "relief": 131,
+          "absent": 1460
+        },
+        {
+          "judge": "Sponzo, Jem C.",
+          "decisions": 2812,
+          "removal": 2451,
+          "dismissed": 263,
+          "absent": 1786
+        },
+        {
+          "judge": "Territola, Toniann",
+          "decisions": 63
+        },
+        {
+          "judge": "Thompson, Donald W., JR.",
+          "decisions": 1122,
+          "removal": 967,
+          "relief": 77,
+          "absent": 768
+        },
+        {
+          "judge": "Thomsen, Scott",
+          "decisions": 730,
+          "removal": 660
+        },
+        {
+          "judge": "Tsankov, Mimi",
+          "decisions": 638,
+          "removal": 546
+        },
+        {
+          "judge": "Wright, Virna A.",
+          "decisions": 2058,
+          "removal": 1868,
+          "dismissed": 89
+        },
+        {
+          "judge": "Zagzoug, Randa",
+          "decisions": 1454,
+          "removal": 1326,
+          "relief": 64
+        }
+      ]
+    },
+    "NYV": {
+      "eligible": {
+        "removal": 20533,
+        "absent": 12890,
+        "relief": 3200,
+        "dismissed": 4381,
+        "terminated": 2382,
+        "decisions": 31721
+      },
+      "matched": {
+        "removal": 16273,
+        "absent": 10206,
+        "relief": 2747,
+        "dismissed": 2246,
+        "terminated": 861,
+        "decisions": 23109
+      },
+      "judges": [
+        {
+          "judge": "Akalski, Maria I.",
+          "decisions": 596
+        },
+        {
+          "judge": "Aliferis, Themistoklis",
+          "decisions": 216,
+          "removal": 118
+        },
+        {
+          "judge": "Auh, Kyung S.",
+          "decisions": 122,
+          "dismissed": 52
+        },
+        {
+          "judge": "Billings, Lucy",
+          "decisions": 172,
+          "removal": 115
+        },
+        {
+          "judge": "Bowen, Denise",
+          "decisions": 215
+        },
+        {
+          "judge": "Burnham, Shayne R.",
+          "decisions": 2824,
+          "removal": 2266,
+          "relief": 216,
+          "dismissed": 174,
+          "terminated": 83,
+          "absent": 1645
+        },
+        {
+          "judge": "Conroy, Charles R.",
+          "decisions": 967,
+          "removal": 703,
+          "dismissed": 153,
+          "absent": 268
+        },
+        {
+          "judge": "DeCure, John",
+          "decisions": 1389,
+          "removal": 1109,
+          "relief": 155,
+          "dismissed": 62,
+          "absent": 575
+        },
+        {
+          "judge": "Drucker, Richard",
+          "decisions": 509,
+          "removal": 281,
+          "relief": 139,
+          "absent": 162
+        },
+        {
+          "judge": "Durkin, Jennifer",
+          "decisions": 1011,
+          "removal": 629,
+          "relief": 155,
+          "dismissed": 151,
+          "absent": 563
+        },
+        {
+          "judge": "Kolbe, Margaret",
+          "decisions": 1456,
+          "removal": 827,
+          "relief": 285,
+          "dismissed": 123,
+          "terminated": 122,
+          "absent": 572
+        },
+        {
+          "judge": "Lalor, Kieran",
+          "decisions": 266
+        },
+        {
+          "judge": "Ling, Lisa W.",
+          "decisions": 3071,
+          "removal": 2039,
+          "relief": 610,
+          "dismissed": 107,
+          "terminated": 163,
+          "absent": 950
+        },
+        {
+          "judge": "Lopez, Silvia",
+          "decisions": 303,
+          "removal": 180,
+          "dismissed": 63
+        },
+        {
+          "judge": "Mulligan, Thomas J.",
+          "decisions": 631,
+          "removal": 450,
+          "relief": 86
+        },
+        {
+          "judge": "Mungoven, Thomas",
+          "decisions": 1333,
+          "removal": 962,
+          "relief": 216,
+          "dismissed": 104,
+          "absent": 739
+        },
+        {
+          "judge": "Norkin, David",
+          "decisions": 1255,
+          "removal": 730,
+          "dismissed": 405
+        },
+        {
+          "judge": "Ouslander, Charles",
+          "decisions": 560,
+          "removal": 381,
+          "dismissed": 83
+        },
+        {
+          "judge": "Prieto, Francisco R.",
+          "decisions": 1837,
+          "removal": 1439,
+          "relief": 115,
+          "dismissed": 145,
+          "absent": 1146
+        },
+        {
+          "judge": "Reid, Dara",
+          "decisions": 2097,
+          "removal": 1665,
+          "relief": 218,
+          "dismissed": 72,
+          "absent": 503
+        },
+        {
+          "judge": "Rubin, Shifra",
+          "decisions": 557,
+          "removal": 179,
+          "relief": 146,
+          "terminated": 157
+        },
+        {
+          "judge": "Sagerman, Roger F.",
+          "decisions": 275,
+          "dismissed": 169
+        },
+        {
+          "judge": "Wedderburn, Wendy",
+          "decisions": 1110,
+          "removal": 890,
+          "relief": 112,
+          "absent": 719
+        },
+        {
+          "judge": "ul-Haq, Ubaid",
+          "decisions": 307,
+          "removal": 165,
+          "dismissed": 58
+        }
+      ]
+    }
+  }
+}

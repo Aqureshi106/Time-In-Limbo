@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -12,6 +13,7 @@ from evaluation.charts import (
     c_index_figure,
     calibration_figure,
     hazard_ratio_figure,
+    judge_bars,
     km_figure,
     outcome_bars,
     period_ratio_figure,
@@ -29,6 +31,7 @@ from evaluation.constants import (
     limits_statement,
 )
 from evaluation.court_stories import COURT_STORIES, STORY_HEADING, STORY_NOTE
+from evaluation.judicial_decisions import OUTCOMES, SNAPSHOT as JUDICIAL_SNAPSHOT
 from evaluation.model_results import (
     find_run,
     headline_points,
@@ -322,6 +325,101 @@ def page_outcomes() -> None:
     render_footer()
 
 
+def page_judges() -> None:
+    st.title("Decisions by judge")
+    path = _repo_root() / JUDICIAL_SNAPSHOT
+    if not path.is_file():
+        st.info("The published judge comparison is unavailable.")
+        return
+    data = json.loads(path.read_text(encoding="utf-8"))
+    courts = data["courts"]
+    st.markdown(
+        "We count decisions where **the same judge** appears on the case and the hearing that ended it. "
+        "A removal order alone cannot tell us whether someone was deported."
+    )
+    left, right = st.columns([2, 3])
+    code = left.selectbox("Court", [c for c in COURT_LABELS if c in courts], format_func=COURT_LABELS.get)
+    key = right.selectbox("Outcome", list(OUTCOMES), format_func=OUTCOMES.get)
+    court = courts[code]
+    judges = court["judges"]
+    matched, eligible = court["matched"].get(key), court["eligible"].get(key)
+    show_share = False
+    if key != "decisions":
+        mode = st.radio("Compare by", ["Number of decisions", "Percentage of each judge’s decisions"],
+                        horizontal=True, label_visibility="collapsed")
+        show_share = mode.startswith("Percentage")
+    label = OUTCOMES[key].lower() if key != "decisions" else "decisions"
+    if matched and eligible:
+        st.markdown(
+            f"At **{COURT_LABELS[code]}**, we matched **{matched:,} of {eligible:,}** "
+            f"{label} ({matched / eligible:.1%}) to a judge before hiding small counts."
+        )
+    st.caption(
+        ("100% means every matched decision for this judge at this court had the selected outcome. "
+         "The comparison excludes decisions outside hearings. " if show_share else "")
+        + "Caseload, case type, attendance and time on the bench can all affect these figures."
+    )
+    rows = pd.DataFrame([
+        {"judge": j["judge"], "decisions": j["decisions"], "count": j[key], "share": j[key] / j["decisions"]}
+        for j in judges if key in j
+    ])
+    if not rows.empty:
+        sort = "share" if show_share else "count"
+        rows = rows.sort_values([sort, "decisions", "judge"], ascending=[False, False, True])
+        show_all = len(rows) > 10 and st.checkbox(f"Show all {len(rows)} judges with published counts")
+        chart_rows = rows if show_all else rows.head(10)
+        show_chart(judge_bars(chart_rows, OUTCOMES[key], share=show_share), key="judge-decisions")
+        st.caption(
+            f"Showing {len(chart_rows)} of {len(rows)} judges with published counts, highest first. "
+            "Some high or low percentages may be missing because we hide small counts."
+        )
+    else:
+        st.info("No counts for this outcome meet the publication rules at this court.")
+    if key == "absent":
+        st.caption(
+            "These orders are included in the removal orders total. The percentage uses all matched "
+            "decisions, including those where the person attended."
+        )
+    with st.expander(f"Compare all outcomes for {len(judges)} judges"):
+        st.caption(
+            "Each row covers one judge at this court. Orders in the person’s absence are part of removal "
+            "orders. Totals include other outcomes, such as voluntary departure."
+        )
+        labels = {"decisions": "All decisions", "removal": "Removal orders", "absent": "Of those, absent",
+                  "relief": "Relief granted", "dismissed": "Dismissed", "terminated": "Terminated"}
+        table = pd.DataFrame(judges).set_index("judge").reindex(columns=list(labels)).rename(columns=labels)
+        table.index.name = "Judge"
+        st.dataframe(table.astype("Int64"), width="stretch", column_config={
+            name: st.column_config.NumberColumn(format="localized") for name in labels.values()
+        })
+    floor = data["minimum"]
+    st.caption(
+        f"We show judges with at least {floor} matched decisions at this court. A missing value can mean zero, "
+        f"fewer than {floor}, or a count hidden to prevent identifying a small group by subtraction."
+    )
+    with st.expander("Which cases and judges are included?"):
+        st.markdown(
+            f"We used removal proceedings filed from **{data['start']}** through **{data['cutoff']}** "
+            "with a recorded judge decision by that date. We excluded pending cases, moves and other "
+            "administrative closures. One person can have several proceedings."
+        )
+        st.markdown(
+            "For each proceeding, we required one hearing marked **completed at the hearing** "
+            "on the decision date (code 8B). The court, case and judge had to agree across both records. "
+            "We excluded missing or conflicting names and assignments. The comparison misses decisions "
+            "outside hearings. The records cannot confirm who signed an order, what happened "
+            "on appeal or why the judge reached a decision."
+        )
+        st.markdown(
+            "The court’s current directory may differ from its past assignments. "
+            f"[{COURT_LABELS[code]} judge directory]({JUDGE_DIRECTORIES[code]}) · "
+            "[EOIR data fields](https://www.justice.gov/eoir/page/file/eoir-case-data-code-key/dl) · "
+            "[Hearing codes](https://www.justice.gov/eoir/policy-manual-eoir/part-VII/appendices/m) · "
+            "[Public data](https://huggingface.co/datasets/Nason/eoir-database)"
+        )
+    render_footer()
+
+
 def page_nationality() -> None:
     report = _require_report()
     if report is None:
@@ -487,22 +585,10 @@ def page_model() -> None:
         )
         st.dataframe(scores_table(results), hide_index=True, width="stretch")
 
-    charts = results.get("charts", {})
-    if "attorney" in charts:
-        st.subheader("How do waits differ when a lawyer is on record?")
-        st.markdown(
-            "A higher line means more cases were still open at that point. The records show who had a lawyer "
-            "when the data was collected. People with longer waits also had more time to find a lawyer."
-        )
-        attorney_chart = charts["attorney"]
-        with st.container(border=True):
-            st.image(str(attorney_chart) if isinstance(attorney_chart, Path) else attorney_chart)
-        st.caption("These records cannot tell us whether having a lawyer changed the wait.")
-
     st.subheader("How do decision rates compare?")
     st.markdown(
-        "Among cases still open at the same point since filing, how often did a court reach a decision? "
-        "Compare cases with otherwise similar characteristics in the model."
+        "Among similar cases still open after the same amount of time, how often did a court reach a decision? "
+        "The chart summarizes the whole wait. **Differences between groups can change after the first year.**"
     )
     choice = st.radio(
         "Model",
@@ -548,17 +634,24 @@ def page_model() -> None:
 
     periods = results.get("periods", pd.DataFrame())
     if not periods.empty:
-        st.subheader("Do the differences change after a year?")
-        st.markdown(
-            "Compare the circle and diamond on each row. The farther apart they are, the more the "
-            "decision rate changed relative to the comparison group. The figures above summarize "
-            "the whole wait and can hide these changes."
-        )
-        show_chart(period_ratio_figure(periods), key="model-period-ratios")
-        st.caption(
-            "This separate check uses earlier filings and only court, custody and attorney status. "
-            "The second period includes only cases still open after one year."
-        )
-        with st.expander("Decision rates in each period"):
+        with st.expander("Do the differences change after a year?"):
+            st.markdown(
+                "Compare the circle and diamond on each row. The farther apart they are, the more the "
+                "decision rate changed relative to the comparison group."
+            )
+            show_chart(period_ratio_figure(periods), key="model-period-ratios")
+            st.caption(
+                "This separate check uses earlier filings and only court, custody and attorney status. "
+                "The second period includes only cases still open after one year."
+            )
             st.dataframe(period_display(periods), hide_index=True, width="stretch")
+    attorney_chart = results.get("charts", {}).get("attorney")
+    if attorney_chart is not None:
+        with st.expander("How do waits differ when a lawyer is on record?"):
+            st.markdown(
+                "A higher line means more cases were still open at that point. The records show who had a lawyer "
+                "when the data was collected. People with longer waits also had more time to find a lawyer."
+            )
+            st.image(str(attorney_chart) if isinstance(attorney_chart, Path) else attorney_chart)
+            st.caption("These records cannot tell us whether having a lawyer changed the wait.")
     render_footer()

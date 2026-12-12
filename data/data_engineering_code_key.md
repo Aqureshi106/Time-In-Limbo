@@ -38,7 +38,7 @@ Per the official EOIR Three-Letter Court Codes (Appendix N), New York City opera
 * `nationality`: 2-letter respondent nationality code (`cases.NAT`, maps to `lu_nationality`; `15` nulls). *Per team ethics bounds, exclude from default predictive modeling inputs.*
 * `language`: Language code spoken by the respondent (`cases.LANG`, maps to `lu_language`; `1` null). *Per team ethics bounds, exclude from default predictive modeling inputs.*
 * `has_attorney`: Boolean (`True`/`False`) indicating whether at least one representation record (Form EOIR-28) exists for the `case_id` in `eoir.representatives` (`IDNCASE`-level join, as `eoir.representatives` does not include `IDNPROCEEDING`).
-* `dec_code`: Immigration Judge decision code (`proceedings.DEC_CODE`, maps to `lu_decision`; e.g., `X` = Removal, `U` = Terminate, `R` = Relief Granted).
+* `dec_code` records the judge's decision. In `lu_court_decision` for `strCaseType = 'RMV'` and `strDecType = 'C'`, `X` means removal, `U` means dismissal by the judge, `T` means termination and `R` means relief granted. A `T` in the separate `other_comp` field means a transfer.
 * `dec_type`: Immigration Judge decision method/type code (`proceedings.DEC_TYPE`; `W` = Written, `O` = Oral; `1` upstream typo recorded as `'0'`).
 * `other_comp`: Other completion code for non-merits completions such as transfers or change of venue (`proceedings.OTHER_COMP`; e.g., `C` = Change of Venue, `F` = Failure to Prosecute, `T` = Transfer).
 * `absentia`: Indicator flag for whether the decision was issued *in absentia* (`proceedings.ABSENTIA`; `Y`, `N`, or `NULL`).

@@ -5,6 +5,7 @@ from evaluation.cohort import prepare_cohort
 from evaluation.outcomes import (
     ABSENTIA,
     ATTENDANCE_UNRECORDED,
+    DISMISSED,
     MOVED,
     OTHER_RECORDED_COMPLETION,
     PENDING_OUTCOME,
@@ -46,6 +47,7 @@ def test_released_outcomes_use_all_released_proceedings_at_the_cutoff():
     add_rows(3, dec="X")
     add_rows(3, dec="U")
     add_rows(3, dec="R")
+    add_rows(3, dec="T")
     add_rows(3, dec="V")
     add_rows(2, other="A")
     add_rows(1, other="F")
@@ -61,6 +63,7 @@ def test_released_outcomes_use_all_released_proceedings_at_the_cutoff():
         ABSENTIA: 3,
         PRESENT: 3,
         ATTENDANCE_UNRECORDED: 3,
+        DISMISSED: 3,
         TERMINATED: 3,
         RELIEF_GRANTED: 3,
         "Other judge decision": 3,
@@ -69,8 +72,8 @@ def test_released_outcomes_use_all_released_proceedings_at_the_cutoff():
     assert suppressed == 0
     assert shares["share"].sum() == pytest.approx(1)
     assert released_outcome_sentence(shares) == (
-        "Among cases marked Released, 19.4% (6) had no recorded end date "
-        "and 12.9% (4) moved to another court."
+        "Among cases marked Released, 17.6% (6) had no recorded end date "
+        "and 11.8% (4) moved to another court."
     )
 
     data.loc[data["custody_status"].eq("Detained"), "filing_date"] = "2024-05-01"

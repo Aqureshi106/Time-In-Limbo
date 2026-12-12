@@ -19,6 +19,7 @@ from app.pages_impl import (
     page_cohort,
     page_filing_year,
     page_groups,
+    page_judges,
     page_model,
     page_nationality,
     page_outcomes,
@@ -41,6 +42,7 @@ navigation = st.navigation(
             st.Page(page_groups, title="Wait times by group"),
             st.Page(page_filing_year, title="Wait times by filing year"),
             st.Page(page_outcomes, title="How cases end"),
+            st.Page(page_judges, title="Decisions by judge"),
         ],
     }
 )

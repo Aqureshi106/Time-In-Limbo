@@ -2,7 +2,7 @@
 
 **Deployed dashboard** · [time-in-limbo.streamlit.app](https://time-in-limbo.streamlit.app)
 
-Time in Limbo is an interactive Streamlit dashboard that follows **830,098 immigration removal proceedings** across four New York metro-area courts through October 1, 2026. It shows how long proceedings stay open, which nationality groups appear most often, and what happened to proceedings recorded as Released.
+Time in Limbo follows **830,098 immigration removal proceedings** across four New York metro-area courts through October 1, 2026. Explore how long cases stay open, which nationalities appear most often, how cases marked Released ended and how recorded decisions vary by judge within each court.
 
 [Run the dashboard locally](#run-it) · [Model results](model/RESULTS.md)
 
@@ -30,9 +30,26 @@ The map counts proceedings filed in the four study courts. [Natural Earth](https
 ## Explore the dashboard
 
 - **Nationality** shows recorded case counts on a map. Compare the largest groups at 12 or 24 months to see the estimated share of cases still open.
-- **Model evaluation** includes **Cox Model** and **Simple estimates**. The ranking score measures how often each method puts two comparable waits in the right order. A tie earns half credit. The one-year check compares earlier estimates with later cases we could follow long enough.
+- **Cox Model** shows two main charts. The first measures how often the model puts two comparable waits in the right order. A tie earns half credit. The second compares how often similar open cases reach a decision. Expand the sections below to explore changes after a year and differences by lawyer status.
+- **Simple estimates** compares earlier estimates with later cases we could follow long enough.
 - **Wait times by group** compares courts and custody categories. Under **Court**, expand **Who are the immigration judges at each court?** for the Justice Department’s current directories at [26 Federal Plaza](https://www.justice.gov/eoir/new-york-federal-plaza-immigration-court), [290 Broadway](https://www.justice.gov/eoir/new-york-broadway-immigration-court), [201 Varick Street](https://www.justice.gov/eoir/new-york-varick-immigration-court) and [Newark](https://www.justice.gov/eoir/newark-immigration-court). Court records cannot establish who caused a delay.
 - **Wait times by filing year** compares cases at the same point after filing. **How cases end** distinguishes decisions, court moves and missing end dates for cases marked Released.
+- **Decisions by judge** compares counts and percentages within one court. Select removal orders, orders in the person's absence, grants of relief, dismissals, terminations or all matched decisions.
+
+## How we match decisions to judges
+
+<details>
+<summary>See removal order counts at 26 Federal Plaza</summary>
+
+![Decisions by judge at 26 Federal Plaza. The dashboard matched 53,741 of 69,959 removal orders before hiding small counts.](docs/screenshots/decisions-by-judge.png)
+
+</details>
+
+We matched **165,536 of 221,803 recorded decisions (74.6%)** before hiding small counts. The same judge must appear on both the proceeding and a single completion hearing for the same case, court and date. We use the [EOIR case data key](https://www.justice.gov/eoir/page/file/eoir-case-data-code-key/dl) and [hearing code 8B](https://www.justice.gov/eoir/policy-manual-eoir/part-VII/appendices/m). The comparison excludes conflicting assignments, missing names and decisions outside a hearing.
+
+Coverage varies by outcome. For example, we matched 136,603 of 175,327 removal orders (77.9%) and 3,643 of 10,833 terminations (33.6%). The dashboard shows the match rate for the selected court and outcome. Each judge’s percentage uses all their matched decisions at that court, including other outcomes such as voluntary departure. Orders in a person's absence are part of the removal count.
+
+The team revised its court-only scope to include named comparisons of recorded decisions. The records cannot verify who signed an order, whether someone was deported, what happened on appeal or who caused a delay. Caseloads, case types, attendance and time on the bench differ. These figures cannot measure a judge's fairness.
 
 ## What is implemented
 
@@ -57,7 +74,7 @@ Valentina's survival model (`model/survival_model.py`) fits a Cox proportional h
 
 ## Limits
 
-These results describe groups of public EOIR removal proceedings. They do not predict an individual outcome, name or rank judges, or offer legal advice. We count time until the data ends for pending cases and until the move for cases that change courts. Published breakdowns omit groups with fewer than 50 proceedings. The Cox model can include nationality and language. The simple estimates use neither. Differences across groups can reflect case mix, policies and scheduling. They cannot establish causes or discrimination.
+These results describe groups of public EOIR removal proceedings. They cannot predict an individual outcome or provide legal advice. We count time until the data ends for pending cases and until the move for cases that change courts. Published breakdowns omit groups with fewer than 50 proceedings. The Cox model can include nationality and language. The simple estimates use neither. Differences across groups can reflect case mix, policies and scheduling. They cannot establish causes or discrimination.
 
 The dashboard does not offer a control to lower the size floor. Omitted groups are not named, and breakdowns do not include a total row, so they will not sum to the cohort count.
 
@@ -86,6 +103,8 @@ The survival model writes `outputs/model/`. Its page shows nationality and langu
 `python3 -m evaluation.provisional_table` writes `nyc_rmv_2022_2026_wide_analysis.csv` for the wide courts. Under the provisional event rule, proceedings with no completion by the cutoff and those coded `C` (change of venue) or `T` (transfer) are censored. Run `python3 -m evaluation` to generate `outputs/report/report.html` and `outputs/report/metrics.json`. The CSV files and generated outputs are gitignored.
 
 After rebuilding the analysis CSV and model, run `python3 -m app.dashboard_snapshot` to refresh the aggregate snapshot used by Streamlit Community Cloud. The bundle contains group summaries, chart values, and fitted model results.
+
+For the judge comparison, run `python3 -m evaluation.judicial_decisions` with the same analysis CSV. The command queries the public database and writes `app/data/judicial_decisions.json`. Use `--source path/to/eoir.duckdb` to supply a local copy from the same release. The app reads only the small published file. It contains court totals, judge names and counts without any respondent, case or proceeding IDs. We omit counts below 50 and withhold additional values when subtraction would expose a small group.
 
 To evaluate Elhadji's prepared table instead, point the evaluator at its `analysis.csv`. The analysis date comes from the table's `as_of` column. A table prepared without `--provisional` or `--rules` holds only pending proceedings, and the evaluator refuses it.
 

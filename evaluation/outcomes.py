@@ -35,6 +35,7 @@ SUMMARY_COLUMNS = ["court", "label", "completed", "removal_orders", "absentia_or
                    "absentia_share_of_completed", "absentia_share_of_removals"]
 PENDING_OUTCOME = "No completion recorded by cutoff"
 RELIEF_GRANTED = "Relief granted"
+DISMISSED = "Dismissed by judge"
 TERMINATED = "Terminated"
 ATTENDANCE_UNRECORDED = "Removal order, attendance unrecorded"
 OTHER_RECORDED_COMPLETION = "Other recorded completion"
@@ -53,7 +54,8 @@ OUTCOME_LABELS = {
     FAILURE_TO_PROSECUTE: "Failure to prosecute",
     OTHER_COMPLETION: "Other closures",
     OTHER_RECORDED_COMPLETION: "Other closures",
-    TERMINATED: "Proceedings ended by the court",
+    DISMISSED: "Case dismissed by judge",
+    TERMINATED: "Proceedings terminated",
     RELIEF_GRANTED: "Relief from removal granted",
 }
 RELEASED_OUTCOME_ORDER = (
@@ -62,6 +64,7 @@ RELEASED_OUTCOME_ORDER = (
     ABSENTIA,
     PRESENT,
     ATTENDANCE_UNRECORDED,
+    DISMISSED,
     TERMINATED,
     RELIEF_GRANTED,
     "Other judge decision",
@@ -156,7 +159,8 @@ def released_outcomes(
     outcome = classify_outcome(done).replace({OTHER_DECISION: "Other judge decision"})
     outcome.loc[outcome.eq(PRESENT) & ~done["absentia"].isin(["Y", "N"])] = ATTENDANCE_UNRECORDED
     outcome.loc[done["dec_code"].eq("R").fillna(False)] = RELIEF_GRANTED
-    outcome.loc[done["dec_code"].eq("U").fillna(False)] = TERMINATED
+    outcome.loc[done["dec_code"].eq("U").fillna(False)] = DISMISSED
+    outcome.loc[done["dec_code"].eq("T").fillna(False)] = TERMINATED
     outcome.loc[done["other_comp"].isin(["C", "T"])] = MOVED
     counts = outcome.value_counts()
     counts[PENDING_OUTCOME] = len(released) - len(done)

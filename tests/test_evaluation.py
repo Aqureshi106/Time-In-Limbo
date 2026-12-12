@@ -831,10 +831,11 @@ def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch
     page.run(timeout=30)
     assert len(page.exception) == 0
     headers = [header.value for header in page.subheader]
-    assert "Which case took longer?" in headers
-    assert "Same city, very different waits" not in headers
-    assert "How do waits differ when a lawyer is on record?" in headers
-    assert "Do the differences change after a year?" in headers
+    assert headers == ["Which case took longer?", "How do decision rates compare?"]
+    extras = {section.label: section for section in page.expander}
+    assert extras["How do waits differ when a lawyer is on record?"].get("imgs")
+    assert extras["Do the differences change after a year?"].get("plotly_chart")
+    assert any("can change after the first year" in p.value for p in page.markdown)
 
 
 def test_code_names_map_codes_and_pass_unknown_names_through():

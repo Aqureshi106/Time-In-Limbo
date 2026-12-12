@@ -299,6 +299,33 @@ def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
     return figure
 
 
+def judge_bars(rows: pd.DataFrame, outcome: str, *, share: bool) -> go.Figure:
+    """Show one outcome, with every bar's count and denominator in its tooltip."""
+    values = rows["share"] if share else rows["count"]
+    hover = [
+        f"{outcome}<br>{n:,} of {total:,} matched decisions ({n / total:.1%})"
+        for n, total in zip(rows["count"], rows["decisions"])
+    ]
+    names = ["<br>".join(wrap(n, width=21)) for n in rows["judge"]]
+    if share:
+        names = [f"{name}<br>{n:,} of {total:,}" for name, n, total in
+                 zip(names, rows["count"], rows["decisions"])]
+    fig = go.Figure(go.Bar(
+        x=values.tolist(), y=rows["judge"].tolist(), orientation="h",
+        marker_color=_ACCENT, customdata=hover,
+        texttemplate="%{x:.1%}" if share else "%{x:,.0f}",
+        textposition="outside", textfont=dict(color=_INK, weight=600), cliponaxis=False,
+        hovertemplate="<b>%{y}</b><br>%{customdata}<extra></extra>",
+    ))
+    _base(fig, "Share of matched decisions" if share else "Number of decisions")
+    row_height = 56 if share else 43
+    fig.update_layout(height=max(235, row_height * len(rows) + 92), margin=dict(l=12, r=59, b=30), bargap=0.42)
+    fig.update_yaxes(autorange="reversed", tickmode="array", tickvals=rows["judge"].tolist(), ticktext=names)
+    fig.update_xaxes(range=[0, 1 if share else values.max() * 1.02], showgrid=True,
+                     tickformat=".0%" if share else ",d", nticks=5)
+    return fig
+
+
 def released_outcome_bars(shares: pd.DataFrame, pending_label: str) -> go.Figure | None:
     if shares.empty:
         return None
