@@ -114,7 +114,7 @@ def calibration_table(
     horizons, _skipped = horizons_within_followup(frame, horizons)
     rows = []
     if model.by is None:
-        groups = [("all", "All proceedings in the later cohort", frame)]
+        groups = [("all", "All later filings", frame)]
     else:
         keys, _omitted = published_keys(frame, model.by, min_group_size)
         groups = []

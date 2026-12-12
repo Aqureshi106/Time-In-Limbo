@@ -69,7 +69,7 @@ def test_released_outcomes_use_all_released_proceedings_at_the_cutoff():
     assert suppressed == 0
     assert shares["share"].sum() == pytest.approx(1)
     assert released_outcome_sentence(shares) == (
-        "Of proceedings labeled Released, 19.4% (6) had no completion recorded by the cutoff "
+        "Among cases marked Released, 19.4% (6) had no recorded end date "
         "and 12.9% (4) moved to another court."
     )
 

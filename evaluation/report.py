@@ -17,17 +17,20 @@ from evaluation.charts import (
 from evaluation.cohort import prepare_cohort, time_split
 from evaluation.constants import (
     ANALYSIS_CSV,
+    COURT_LABELS,
     CUSTODY_MIN_AT_RISK,
     DAYS_PER_MONTH,
     DEFAULT_CUTOFF,
     DEFAULT_MIN_GROUP_SIZE,
     HORIZONS,
+    JUDGE_DIRECTORIES,
     NATIONALITY_CHART_LIMIT,
     RESTRICTED_MEAN_DAYS,
     limits_statement,
 )
 from evaluation.metrics import c_index, calibration_table, completed_mae, horizons_within_followup
-from evaluation.nationality import STORY_LABEL, STORY_NOTE, fictional_stories, nationality_volume_map
+from evaluation.court_stories import COURT_STORIES, STORY_HEADING, STORY_NOTE
+from evaluation.nationality import nationality_volume_map
 from evaluation.narrative import (
     CUSTODY_CURVE_NOTE,
     custody_comparison,
@@ -40,7 +43,7 @@ from evaluation.narrative import (
     skipped_horizon_sentence,
 )
 from evaluation.outcomes import (
-    OUTCOME_ORDER, PENDING_OUTCOME, RELEASED_OUTCOME_INTRO,
+    OUTCOME_LABELS, OUTCOME_ORDER, PENDING_OUTCOME, RELEASED_OUTCOME_INTRO,
     absentia_sentence, outcomes_by_court, released_outcome_sentence, released_outcomes,
 )
 from evaluation.summarize import chart_curves, describe_groups, filing_year_groups, group_label
@@ -51,9 +54,9 @@ BASELINE_NAMES = (
     ("court_code", "court_code"),
 )
 BASELINE_LABELS = {
-    "overall": "Overall Kaplan-Meier",
-    "custody_status": "Custody-status Kaplan-Meier",
-    "court_code": "Court Kaplan-Meier",
+    "overall": "All cases together",
+    "custody_status": "By custody status",
+    "court_code": "By court",
 }
 
 
@@ -261,34 +264,31 @@ def _display_table(table: pd.DataFrame) -> pd.DataFrame:
 def year_intro(report: dict) -> str:
     left_out = report["years_left_out"]
     skipped = (
-        f" Some filings from {', '.join(str(year) for year in left_out)} had less than "
-        f"{followup_label(min(HORIZONS))} of potential follow-up, so those years are omitted."
+        f" We left out {', '.join(str(year) for year in left_out)} because some cases were filed too recently."
         if left_out
         else ""
     )
     return (
-        "Each line starts at filing. Every proceeding in the years shown had at least "
-        f"{followup_label(min(HORIZONS))} of potential follow-up. Estimates farther along the curve "
-        f"can draw on fewer filings, especially for the most recent year shown.{skipped}"
+        f"We show years where every case was filed at least {followup_label(min(HORIZONS))} "
+        f"before the data ended. Fewer records support estimates farther to the right.{skipped}"
     )
 
 
 YEAR_CAVEAT = (
-    "The mix of courts, custody and representation changed from year to year. The curves follow "
-    "proceedings that changed venue or transferred up to the date they moved."
+    "The mix of courts, custody status and access to lawyers can vary by year. "
+    "We follow cases that moved to another court only until the move."
 )
 
 OUTCOME_INTRO = (
-    "Each court’s percentages use all proceedings with a recorded completion by the analysis date, "
-    "including transfers and venue changes. An in absentia removal order is issued in the "
-    "respondent’s absence."
+    "Each bar represents all cases that closed at that court. A move counts as a closure there, "
+    "even if the case continued elsewhere. Hover over a section to see the count and percentage."
 )
 
 
 def outcome_table(shares: pd.DataFrame) -> pd.DataFrame:
     columns = ["Court", *OUTCOME_ORDER]
     if shares.empty:
-        return pd.DataFrame(columns=columns)
+        return pd.DataFrame(columns=columns).rename(columns=OUTCOME_LABELS)
     wide = shares.pivot(index="label", columns="outcome", values="share")
     counts = shares.pivot(index="label", columns="outcome", values="n")
     courts = list(dict.fromkeys(shares["label"]))
@@ -302,7 +302,7 @@ def outcome_table(shares: pd.DataFrame) -> pd.DataFrame:
                 else f"{value:.0%} ({int(counts.at[court, outcome]):,})"
             )
         rows.append(row)
-    return pd.DataFrame(rows, columns=columns)
+    return pd.DataFrame(rows, columns=columns).rename(columns=OUTCOME_LABELS)
 
 
 def suppressed_sentence(count: int, min_group_size: int) -> str:
@@ -310,8 +310,8 @@ def suppressed_sentence(count: int, min_group_size: int) -> str:
 
     if count == 0:
         return ""
-    noun = "cell was" if count == 1 else "cells were"
-    return f"{count} court-outcome {noun} under {min_group_size} proceedings and {'is' if count == 1 else 'are'} not shown."
+    noun = "count" if count == 1 else "counts"
+    return f"We hid {count} outcome {noun} below {min_group_size} cases to protect privacy."
 
 
 def _table_html(table: pd.DataFrame) -> str:
@@ -333,13 +333,29 @@ def _metrics_display(table: pd.DataFrame) -> pd.DataFrame:
         mae = row["mae_completed_days"]
         rows.append(
             {
-                "Baseline": BASELINE_LABELS.get(row["baseline"], row["baseline"]),
-                "C-index on later filings": "n/a" if pd.isna(c_value) else f"{c_value:.3f}",
-                "MAE on completed proceedings (months)": "n/a" if pd.isna(mae) else f"{mae / DAYS_PER_MONTH:.1f}",
-                "Completed proceedings scored": f"{int(row['n_completed_scored']):,}",
+                "Estimate based on": BASELINE_LABELS.get(row["baseline"], row["baseline"]),
+                "Ranking score": "n/a" if pd.isna(c_value) else f"{c_value:.1%}",
+                "Average error in months": "n/a" if pd.isna(mae) else f"{mae / DAYS_PER_MONTH:.1f}",
+                "Closed cases checked": f"{int(row['n_completed_scored']):,}",
             }
         )
     return pd.DataFrame(rows)
+
+
+def _calibration_display(table: pd.DataFrame) -> pd.DataFrame:
+    if table.empty:
+        return pd.DataFrame()
+    return pd.DataFrame({
+        "Estimate based on": table["baseline"].replace(BASELINE_LABELS),
+        "Group": table["label"],
+        "Months since filing": table["horizon_days"] / DAYS_PER_MONTH,
+        "Later filings": table["n_group"].map("{:,}".format),
+        "Cases checked": table["n_evaluable"].map("{:,}".format),
+        "Estimated open": table["predicted_still_open"].map("{:.1%}".format),
+        "Observed open": table["observed_still_open"].map("{:.1%}".format),
+        "Gap in percentage points": (100 * table["abs_gap"]).map("{:.1f}".format),
+        "Brier score": table["brier"].map("{:.3f}".format),
+    })
 
 
 def _section(title: str, limits: str, body: str) -> str:
@@ -375,13 +391,10 @@ def render_html(report: dict) -> str:
     excluded = report["excluded"]
     nationality_table = report["nationality_table"]
     cohort_body = (
-        "<p>A row is one removal proceeding. event and duration_days come from the analysis table. "
-        "event = 1 means the proceeding was decided. event = 0 means it is censored: still pending, "
-        "or closed only because it changed venue or transferred. "
-        f"The analysis date is {html.escape(report['as_of'])}. "
-        f"{html.escape(event_rule_sentence(report['event_rule_version']))} "
-        f"Filings on or after {html.escape(report['cutoff'])} are the later cohort used to check baselines. "
-        "The court scope is the wide set: 26 Federal Plaza, Broadway, Varick, and Newark.</p>"
+        "<p>We counted one record per immigration removal proceeding at 26 Federal Plaza, "
+        "290 Broadway, 201 Varick Street and Newark. A person may have more than one proceeding. "
+        f"We followed cases from filing until they closed, moved courts or reached {html.escape(report['as_of'])}. "
+        f"We used filings from {html.escape(report['cutoff'])} onward to check estimates made from earlier cases.</p>"
         "<ul>"
         f"<li>Rows in the table: {report['source_rows']:,}</li>"
         f"<li>Rows in the analysis: {report['analysis_rows']:,}</li>"
@@ -393,16 +406,20 @@ def render_html(report: dict) -> str:
         f"<li>Dropped for an invalid event or duration: {excluded['invalid_event'] + excluded['missing_duration'] + excluded['negative_duration']:,}</li>"
         "</ul>"
     )
-    stories = fictional_stories(nationality_table)
-    if stories:
+    cohort_body += _detail_html(
+        "How the data records a closure",
+        "<p>The analysis marks a decision or other closure as 1. A pending case or a move "
+        "to another court counts as 0. "
+        f"{html.escape(event_rule_sentence(report['event_rule_version']))}</p>",
+    )
+    cohort_body += f"<h3>{html.escape(STORY_HEADING)}</h3><p>{html.escape(STORY_NOTE)}</p>"
+    for story in COURT_STORIES:
+        links = " · ".join(
+            f'<a href="{html.escape(url)}">{html.escape(source)}</a>' for source, url in story.sources
+        )
         cohort_body += (
-            "<h3>What the wait can feel like</h3>"
-            f"<p>{html.escape(STORY_NOTE)}</p>"
-            + "".join(
-                f"<p><strong>{html.escape(STORY_LABEL)} · {html.escape(name)} · "
-                f"{html.escape(nationality)}.</strong> {html.escape(story)}</p>"
-                for name, nationality, story in stories
-            )
+            f"<h4>{html.escape(story.title)} · {html.escape(COURT_LABELS[story.court])}</h4>"
+            f"<p>{html.escape(story.account)}</p><p>{links}</p>"
         )
     group_notes = "".join(
         f"<p>{html.escape(note)}</p>" for note in report["notes"] if note.startswith("The Kaplan-Meier")
@@ -414,11 +431,20 @@ def render_html(report: dict) -> str:
         )
         + "</p>"
     )
+    directories = " · ".join(
+        f'<a href="{html.escape(url)}">{html.escape(COURT_LABELS[code])}</a>'
+        for code, url in JUDGE_DIRECTORIES.items()
+    )
     group_body = (
         group_notes
         + omission
         + "<p>Hover over the 12- and 24-month dots for estimates at those points. "
         "The dashed 50% line marks the median where a curve reaches it.</p>"
+        + _detail_html(
+            "Who are the immigration judges at each court?",
+            "<p>The Justice Department lists current judges on each court’s page. These lists "
+            "cannot tell us who caused a delay in a past case.</p>" + directories,
+        )
     )
     for key, label in (("court", "court"), ("custody", "custody status")):
         table = report[f"{key}_table"]
@@ -495,13 +521,12 @@ def render_html(report: dict) -> str:
     if report["released_outcomes_suppressed"]:
         released_body += "<p>Some Released outcome counts are withheld under the disclosure threshold.</p>"
     metric_note = (
-        "<p>The C-index asks, among pairs where the data show who finished first, how often the "
-        "baseline gave the longer time to the proceeding that lasted longer. A value of 0.5 is no "
-        "better than giving every proceeding the same time. The absolute error uses only decided "
-        "proceedings in the later cohort whose baseline group reached a finite median, so it tilts "
-        "toward shorter cases and is not the primary check. Calibration compares the share still open "
-        "at a horizon. A proceeding is included only when it was filed early enough to be followed for "
-        "that entire horizon and was not censored before it.</p>"
+        "<p>The ranking score shows how often each method puts two comparable waits in the right order. "
+        "Tied estimates earn half credit. Giving every case the same estimate scores 50%. "
+        "We can only check the average error for closed cases with an estimate, which favors shorter waits. "
+        "The one-year check leaves out cases filed too recently or moved before the year ended. "
+        "The Brier score measures how close the estimated chances were to what happened in each case. "
+        "Lower scores are better.</p>"
     )
     baseline_notes = "".join(
         f"<p>{html.escape(note)}</p>"
@@ -509,21 +534,15 @@ def render_html(report: dict) -> str:
         if not note.startswith("The Kaplan-Meier")
     )
     scores = report["baseline_metrics"].assign(label=lambda table: table["baseline"].map(BASELINE_LABELS))
-    calibration = report["calibration"].copy()
-    if not calibration.empty:
-        calibration["Follow-up (months)"] = calibration.pop("horizon_days") / DAYS_PER_MONTH
     baseline_body = (
         metric_note
         + baseline_notes
-        + take_figure(c_index_figure(scores, "Baseline C-index on later filings"))
+        + take_figure(c_index_figure(scores, "Which estimates ranked wait times best?"))
         + take_figure(calibration_figure(report["calibration"], "custody_status", 365))
         + _detail_html(
-            "Baseline scores and calibration details",
+            "Ranking scores and estimated versus observed percentages",
             _table_html(_metrics_display(report["baseline_metrics"]))
-            + (
-                calibration.to_html(index=False, escape=True, border=0, float_format=lambda value: f"{value:.3f}")
-                if not calibration.empty else ""
-            ),
+            + _table_html(_calibration_display(report["calibration"])),
         )
     )
     style = """
@@ -551,12 +570,12 @@ def render_html(report: dict) -> str:
         "<header><h1>Time in Limbo</h1>"
         "<p>How long do removal proceedings stay open?</p></header>"
         + _section("How to read this report", report["limits"], cohort_body)
-        + _section("Duration by group", report["limits"], group_body)
-        + _section("Duration by filing year", report["limits"], year_body)
+        + _section("Nationality", report["limits"], nationality_body)
+        + _section("Simple estimates", report["limits"], baseline_body)
+        + _section("Wait times by group", report["limits"], group_body)
+        + _section("Wait times by filing year", report["limits"], year_body)
         + _section("How cases end, by court", report["limits"], outcome_body)
         + _section("How cases end, Released custody group", report["limits"], released_body)
-        + _section("Nationality", report["limits"], nationality_body)
-        + _section("Baseline check on later filings", report["limits"], baseline_body)
         + "</body></html>"
     )
 

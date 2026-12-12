@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from evaluation.baselines import fit_km, last_followup_day, median_days, restricted_mean_days, survival_at
+from evaluation.code_names import code_name
 from evaluation.constants import COURT_LABELS, DEFAULT_MIN_GROUP_SIZE, HORIZONS, RESTRICTED_MEAN_DAYS
 from evaluation.privacy import published_keys
 
@@ -24,6 +25,8 @@ def group_label(by: str, key) -> str:
         return "Missing"
     if by == "court_code":
         return COURT_LABELS.get(str(key), str(key))
+    if by == "nationality":
+        return code_name(by, str(key))
     return str(key)
 
 

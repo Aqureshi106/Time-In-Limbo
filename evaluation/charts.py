@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from textwrap import wrap
+
 import pandas as pd
 import plotly.graph_objects as go
 
 from evaluation.constants import DAYS_PER_MONTH, HORIZONS
+from evaluation.outcomes import OUTCOME_LABELS
 
 _TEMPLATE = "simple_white"
 _FONT = "Inter, system-ui, Segoe UI, sans-serif"
@@ -15,6 +18,7 @@ _ACCENT = "#215da6"
 _TEAL = "#007d75"
 _GRID = "#e5ebf3"
 _GUIDE = "#7e8fa6"
+_RATE_TICKS = (0.125, 0.25, 0.5, 1, 2, 4, 8)
 _CURVE_COLORS = (_ACCENT, _TEAL, "#ac4828", "#7550a5", "#926000", "#a33964", "#426b33", "#53647b")
 
 
@@ -105,7 +109,7 @@ def km_figure(curves: pd.DataFrame, title: str, *, summary: pd.DataFrame | None 
                 )
     fig.update_xaxes(title_text="Months since filing", tick0=0, dtick=6 if max_month >= 12 else 1,
                      rangemode="tozero")
-    fig.update_yaxes(title_text="Share still open", tickformat=".0%", tick0=0, dtick=0.1,
+    fig.update_yaxes(title_text="Estimated share still open", tickformat=".0%", tick0=0, dtick=0.1,
                      range=[0, 1], fixedrange=True, showgrid=True)
     fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.18, x=0), height=475)
     figure = _base(fig, title)
@@ -147,14 +151,14 @@ def c_index_figure(scores: pd.DataFrame, title: str) -> go.Figure | None:
             y=scores["label"],
             mode="markers+text",
             marker=dict(size=12, color=_ACCENT),
-            texttemplate="%{x:.3f}",
+            texttemplate="%{x:.1%}",
             textposition="top center",
             cliponaxis=False,
-            hovertemplate="%{y}<br>C-index %{x:.3f}<extra></extra>",
+            hovertemplate="%{y}<br>Ranking score %{x:.1%}<br>C-index %{x:.3f}<extra></extra>",
         )
     )
     fig.add_vline(x=0.5, line_dash="dash", line_color=_GUIDE, line_width=1.5)
-    fig.update_xaxes(title_text="C-index", range=[0, 1], dtick=0.1, tickformat=".1f",
+    fig.update_xaxes(title_text="Ranking score", range=[0, 1], dtick=0.25, tickformat=".0%",
                      showgrid=True)
     fig.update_yaxes(autorange="reversed", automargin=True)
     fig.update_layout(height=max(265, 40 * len(scores) + 125))
@@ -170,34 +174,26 @@ def calibration_figure(calibration: pd.DataFrame, baseline: str, horizon: int) -
     if subset.empty:
         return None
     fig = go.Figure()
-    fig.add_trace(
-        go.Scatter(
-            x=[0, 1],
-            y=[0, 1],
-            mode="lines",
-            name="Predicted matches observed",
-            line=dict(dash="dash", color=_GUIDE),
+    for column, label, color in (
+        ("predicted_still_open", "Estimate from earlier cases", _ACCENT),
+        ("observed_still_open", "What later records showed", _TEAL),
+    ):
+        fig.add_trace(
+            go.Bar(
+                x=subset[column], y=subset["label"], orientation="h",
+                name=label, marker_color=color, customdata=subset["n_evaluable"],
+                texttemplate="%{x:.1%}", textposition="auto",
+                hovertemplate=(
+                    "%{y}<br>" + label + " · %{x:.1%}<br>%{customdata:,} later cases checked<extra></extra>"
+                ),
+            )
         )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=subset["predicted_still_open"],
-            y=subset["observed_still_open"],
-            mode="markers+text",
-            text=subset["label"],
-            textposition="top center",
-            name="Groups",
-            marker=dict(size=12, color=_ACCENT),
-            hovertemplate="%{text}<br>predicted %{x:.1%}<br>observed %{y:.1%}<extra></extra>",
-        )
-    )
-    fig.update_xaxes(title_text="Predicted share still open", range=[-0.02, 1.02], tickformat=".0%",
-                     tick0=0, dtick=0.2)
-    fig.update_yaxes(title_text="Observed share still open", range=[-0.02, 1.08], tickformat=".0%",
-                     tick0=0, dtick=0.2, showgrid=True)
-    fig.update_layout(legend=dict(orientation="h", yanchor="top", y=-0.2, x=0))
-    figure = _base(fig, f"Calibration at {horizon / DAYS_PER_MONTH:g} months")
-    figure.update_layout(margin_b=96)
+    fig.update_xaxes(title_text="Share still open", range=[0, 1], tickformat=".0%", tick0=0, dtick=0.2)
+    fig.update_yaxes(autorange="reversed")
+    fig.update_layout(barmode="group", height=max(370, 80 * len(subset) + 148),
+                      legend=dict(orientation="h", yanchor="top", y=-0.22, x=0))
+    figure = _base(fig, f"Cases still open after {horizon / DAYS_PER_MONTH:g} months")
+    figure.update_layout(margin_b=108)
     return figure
 
 
@@ -220,12 +216,12 @@ def hazard_ratio_figure(ratios: pd.DataFrame, title: str) -> go.Figure | None:
                 arrayminus=ordered["hazard_ratio"] - ordered["ci_lower_95"],
                 color=_GUIDE,
             ),
-            hovertemplate="%{y}<br>hazard ratio %{x:.2f}<extra></extra>",
+            hovertemplate="%{y}<br>Decision rate %{x:.2f}× the comparison rate<extra></extra>",
         )
     )
     fig.add_vline(x=1, line_dash="dash", line_color=_GUIDE, line_width=1.5)
-    fig.update_xaxes(type="log", dtick="D2", tickformat=".3~g",
-                     title_text="Hazard ratio (log scale)")
+    fig.update_xaxes(type="log", tickvals=_RATE_TICKS, ticktext=[f"{rate}×" for rate in _RATE_TICKS],
+                     title_text="Relative decision rate")
     fig.update_yaxes(title_text="")
     fig.update_layout(height=max(320, 48 * len(ordered) + 120))
     return _base(fig, title)
@@ -245,16 +241,16 @@ def period_ratio_figure(periods: pd.DataFrame) -> go.Figure:
                 mode="markers",
                 name=label,
                 marker=dict(size=11, color=color, symbol=symbol),
-                hovertemplate="%{y}<br>Hazard ratio %{x:.2f}<extra>%{fullData.name}</extra>",
+                hovertemplate="%{y}<br>Decision rate %{x:.2f}× the comparison rate<extra>%{fullData.name}</extra>",
             )
         )
     fig.add_vline(x=1, line_dash="dash", line_color=_GUIDE, line_width=1.5)
-    fig.update_xaxes(type="log", dtick="D2", tickformat=".3~g", title_text="Hazard ratio (log scale)",
-                     showgrid=True)
+    fig.update_xaxes(type="log", tickvals=_RATE_TICKS, ticktext=[f"{rate}×" for rate in _RATE_TICKS],
+                     title_text="Relative decision rate", showgrid=True)
     fig.update_yaxes(autorange="reversed", automargin=True)
     fig.update_layout(height=max(320, 38 * len(periods) + 150),
                       legend=dict(orientation="h", yanchor="top", y=-0.25, x=0))
-    figure = _base(fig, "Decision-rate ratios by time since filing")
+    figure = _base(fig, "Decision rates over time")
     figure.update_layout(margin_b=80)
     return figure
 
@@ -279,7 +275,7 @@ def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
             go.Bar(
                 y=courts,
                 x=part["share"],
-                name=outcome,
+                name=OUTCOME_LABELS.get(outcome, outcome),
                 orientation="h",
                 marker=dict(color=color, line=dict(color="#ffffff", width=1.5)),
                 customdata=part["n"],
@@ -287,7 +283,7 @@ def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
                 textposition="inside",
                 insidetextanchor="middle",
                 textfont=dict(color="#ffffff", weight=600),
-                hovertemplate="%{y}<br>" + outcome + "<br>%{x:.1%} of completed (%{customdata:,} cases)<extra></extra>",
+                hovertemplate="%{y}<br>%{fullData.name}<br>%{x:.1%} of closed cases (%{customdata:,})<extra></extra>",
             )
         )
     fig.update_layout(
@@ -296,9 +292,9 @@ def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
         bargap=0.36,
         legend=dict(orientation="h", yanchor="top", y=-0.24, xanchor="left", x=0, traceorder="normal"),
     )
-    fig.update_xaxes(title_text="Share of completed proceedings", tickformat=".0%", range=[0, 1])
+    fig.update_xaxes(title_text="Share of closed cases", tickformat=".0%", range=[0, 1])
     fig.update_yaxes(title_text="", autorange="reversed")
-    figure = _base(fig, "How completed cases ended, by court")
+    figure = _base(fig, "How cases closed by court")
     figure.update_layout(margin_b=146)
     return figure
 
@@ -307,10 +303,11 @@ def released_outcome_bars(shares: pd.DataFrame, pending_label: str) -> go.Figure
     if shares.empty:
         return None
     ordered = shares.sort_values("n", ascending=False, kind="stable")
+    labels = ordered["outcome"].replace(OUTCOME_LABELS)
     fig = go.Figure(
         go.Bar(
             x=ordered["share"],
-            y=ordered["outcome"],
+            y=labels,
             orientation="h",
             marker_color=[_MUTED if label == pending_label else _ACCENT for label in ordered["outcome"]],
             customdata=ordered["n"],
@@ -321,10 +318,11 @@ def released_outcome_bars(shares: pd.DataFrame, pending_label: str) -> go.Figure
             hovertemplate="%{y}<br>%{x:.1%} of Released proceedings<br>%{customdata:,} proceedings<extra></extra>",
         )
     )
-    fig.update_xaxes(title_text="Share of all Released proceedings", tickformat=".0%", tick0=0, dtick=0.2,
+    fig.update_xaxes(title_text="Share of cases", tickformat=".0%", tick0=0, dtick=0.25,
                      range=[0, 1], showgrid=True)
-    fig.update_yaxes(autorange="reversed", automargin=True)
-    fig.update_layout(height=max(300, 43 * len(ordered) + 110), bargap=0.36)
-    figure = _base(fig, "Recorded outcomes for Released proceedings")
-    figure.update_layout(margin_r=88)
+    fig.update_yaxes(autorange="reversed", automargin=True, tickvals=labels,
+                     ticktext=["<br>".join(wrap(label, width=17)) for label in labels])
+    fig.update_layout(height=max(300, 48 * len(ordered) + 110), bargap=0.36)
+    figure = _base(fig, "Cases marked Released")
+    figure.update_layout(margin_r=58)
     return figure

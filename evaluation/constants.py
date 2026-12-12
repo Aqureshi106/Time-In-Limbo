@@ -20,10 +20,17 @@ DAYS_PER_MONTH = 365 / 12
 RESTRICTED_MEAN_DAYS = 1095
 
 COURT_LABELS = {
-    "NYC": "NYC (26 Federal Plaza)",
-    "NEW": "NEW (Newark)",
-    "NYB": "NYB (Broadway, Manhattan)",
-    "NYV": "NYV (Varick, Manhattan)",
+    "NYC": "26 Federal Plaza",
+    "NEW": "Newark",
+    "NYB": "290 Broadway",
+    "NYV": "201 Varick Street",
+}
+
+JUDGE_DIRECTORIES = {
+    "NYC": "https://www.justice.gov/eoir/new-york-federal-plaza-immigration-court",
+    "NYB": "https://www.justice.gov/eoir/new-york-broadway-immigration-court",
+    "NYV": "https://www.justice.gov/eoir/new-york-varick-immigration-court",
+    "NEW": "https://www.justice.gov/eoir/newark-immigration-court",
 }
 
 # The survival model writes here (`python -m model.survival_model`).
@@ -33,18 +40,16 @@ MODEL_OUTPUT_DIR = "outputs/model"
 ANALYSIS_CSV = "nyc_rmv_2022_2026_wide_analysis.csv"
 NATIONALITY_CHART_LIMIT = 8
 
+
 def limits_statement(min_group_size: int = DEFAULT_MIN_GROUP_SIZE) -> str:
     return (
-        "These pages describe groups of public EOIR removal proceedings. "
-        "They do not predict an individual outcome, name or rank judges, or offer legal advice. "
-        "Pending proceedings, and proceedings closed only because they changed venue or transferred, "
-        "stay in the analysis as censored records. "
-        f"Published breakdowns omit groups with fewer than {min_group_size} proceedings. "
-        "Nationality is a group description, not a baseline input. "
-        "The survival model uses nationality and language as inputs by team decision; "
-        "its hazard ratios are associations, not evidence of discrimination. "
-        "Court, custody, and nationality differences can reflect policy and scheduling, "
-        "so the figures are associations, not causes."
+        "The charts describe groups of removal proceedings in public immigration court records. "
+        "They cannot predict a person’s outcome or establish what caused a delay. "
+        "We follow pending cases through the last day of data and cases that move courts up to the move. "
+        f"We hide groups with fewer than {min_group_size} proceedings. "
+        "The Cox model can include nationality and language. The simple estimates use neither. "
+        "Court schedules, policies and the types of cases each court handles can all affect the comparisons. "
+        "This dashboard provides general information and does not give legal advice."
     )
 
 

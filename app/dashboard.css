@@ -27,14 +27,28 @@
     margin-bottom: 0;
 }
 
-.st-key-overview-intro [data-testid="stCaptionContainer"] p {
-    color: #c7d9ea;
-}
-
 [data-testid="stMain"] [data-testid="stMetric"],
+[data-testid="stMain"] [class*="st-key-court-story-"],
 [data-testid="stMain"] [class*="st-key-chart-panel-"] {
     background-color: #fff;
     border-radius: 0.65rem;
+}
+
+[data-testid="stMain"] [data-testid="stCaptionContainer"] {
+    opacity: 1;
+}
+
+[data-testid="stMain"] [data-testid="stCaptionContainer"] p {
+    color: #50627a;
+}
+
+[data-testid="stMain"] .st-key-overview-intro [data-testid="stCaptionContainer"] p {
+    color: #c7d9ea;
+}
+
+[data-testid="stMain"] [class*="st-key-court-story-"] [data-testid="stCaptionContainer"] p,
+[data-testid="stMain"] [data-testid="stCaptionContainer"] a {
+    color: #215da6;
 }
 
 [data-testid="stMain"] [data-testid="stMetricValue"] {

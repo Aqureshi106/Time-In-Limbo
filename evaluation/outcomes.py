@@ -39,10 +39,23 @@ TERMINATED = "Terminated"
 ATTENDANCE_UNRECORDED = "Removal order, attendance unrecorded"
 OTHER_RECORDED_COMPLETION = "Other recorded completion"
 RELEASED_OUTCOME_INTRO = (
-    "Shares use all proceedings recorded as Released in the custody field. Transfers and changes of "
-    "venue record a closure at the original court. The later outcome and the release date are unavailable "
-    "in this extract."
+    "These percentages include every case marked Released. A move closes the record at the first court. "
+    "These records tell us neither the release date nor what happened after a move."
 )
+# The stored outcome names also appear in older dashboard snapshots.
+OUTCOME_LABELS = {
+    PENDING_OUTCOME: "No end date on record",
+    MOVED: "Moved to another court",
+    ABSENTIA: "Removal ordered, person absent",
+    PRESENT: "Removal ordered, person present",
+    ATTENDANCE_UNRECORDED: "Removal ordered, attendance unknown",
+    OTHER_DECISION: "Other judge decisions",
+    FAILURE_TO_PROSECUTE: "Failure to prosecute",
+    OTHER_COMPLETION: "Other closures",
+    OTHER_RECORDED_COMPLETION: "Other closures",
+    TERMINATED: "Proceedings ended by the court",
+    RELIEF_GRANTED: "Relief from removal granted",
+}
 RELEASED_OUTCOME_ORDER = (
     PENDING_OUTCOME,
     MOVED,
@@ -179,13 +192,13 @@ def released_outcome_sentence(shares: pd.DataFrame) -> str | None:
     by_outcome = shares.set_index("outcome")
     parts = []
     for outcome, description in (
-        (PENDING_OUTCOME, "had no completion recorded by the cutoff"),
+        (PENDING_OUTCOME, "had no recorded end date"),
         (MOVED, "moved to another court"),
     ):
         if outcome in by_outcome.index:
             row = by_outcome.loc[outcome]
             parts.append(f"{row['share']:.1%} ({int(row['n']):,}) {description}")
-    return f"Of proceedings labeled Released, {' and '.join(parts)}." if parts else None
+    return f"Among cases marked Released, {' and '.join(parts)}." if parts else None
 
 
 def absentia_sentence(summary: pd.DataFrame) -> str | None:
@@ -198,7 +211,7 @@ def absentia_sentence(summary: pd.DataFrame) -> str | None:
     absentia = known["absentia_orders"].sum()
     text = (
         f"Across these courts, {int(absentia):,} of {int(removals):,} removal orders "
-        f"({absentia / removals:.0%}) were issued in absentia, when the person did not appear. "
+        f"({absentia / removals:.0%}) were issued when the person was absent. "
         if removals
         else ""
     )
@@ -208,6 +221,6 @@ def absentia_sentence(summary: pd.DataFrame) -> str | None:
     low = known.loc[known["absentia_share_of_completed"].idxmin()]
     return (
         text
-        + f"In absentia removal orders are {high['absentia_share_of_completed']:.0%} of completed cases at "
-        f"{high['label']}, the highest, and {low['absentia_share_of_completed']:.0%} at {low['label']}, the lowest."
+        + f"These orders accounted for {high['absentia_share_of_completed']:.0%} of closed cases at "
+        f"{high['label']} and {low['absentia_share_of_completed']:.0%} at {low['label']}."
     )

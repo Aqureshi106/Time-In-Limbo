@@ -92,7 +92,7 @@ def omission_sentence(custody_omitted: int, court_omitted: int, min_group_size: 
     return (
         f"{clause(custody_omitted, 'custody').capitalize()}, and {clause(court_omitted, 'court')}, "
         f"because a group is omitted when it has fewer than {min_group_size} proceedings. "
-        "Names and sizes of omitted groups are not shown, and the tables do not sum to the cohort total."
+        "We leave out their names and sizes, so the counts can add up to less than the total."
     )
 
 
@@ -101,10 +101,8 @@ def skipped_horizon_sentence(skipped: tuple[int, ...] | list[int], as_of: str, c
         return None
     horizons = ", ".join(followup_label(day) for day in skipped)
     return (
-        f"The later cohort has insufficient follow-up for a check at {horizons}. "
-        f"Filings in that cohort start on {cutoff} and follow-up ends on {as_of}, "
-        "which is shorter than that horizon. A still-open rate there would look low "
-        "only because the window has not elapsed."
+        f"We can’t check the estimates at {horizons} yet. The later filings start on {cutoff} "
+        f"and the data ends on {as_of}."
     )
 
 
@@ -113,20 +111,19 @@ def largest_gap_sentence(calibration: pd.DataFrame) -> str | None:
         return None
     row = calibration.loc[calibration["abs_gap"].idxmax()]
     return (
-        f"The largest gap is {row['label']} at {followup_label(int(row['horizon_days']))}. "
-        f"The baseline expected {row['predicted_still_open']:.0%} still open and "
-        f"the later cohort showed {row['observed_still_open']:.0%} "
-        f"(n={int(row['n_evaluable']):,} proceedings that could be checked at that horizon). "
-        "A gap means the earlier pattern did not carry forward unchanged."
+        f"The largest gap was for {row['label']} at {followup_label(int(row['horizon_days']))}. "
+        f"Earlier cases suggested {row['predicted_still_open']:.1%} would still be open. "
+        f"Of the {int(row['n_evaluable']):,} later cases we could check, "
+        f"{row['observed_still_open']:.1%} were still open."
     )
 
 
 def median_note(window: int = RESTRICTED_MEAN_DAYS) -> str:
     return (
-        "The median is when the estimated share still open first reaches 50%. The table can give "
-        "a lower bound when the curve stays above 50%. The average is the estimated time open "
-        f"during the first {followup_label(window)} after filing. Censored proceedings contribute "
-        "for as long as they were followed."
+        "The median is the time it takes for half of cases to close. If more than half remain open, "
+        "we can only say the median is longer than the time shown. The average counts time open "
+        f"during the first {followup_label(window)} after filing. We follow cases until they close, "
+        "move courts or reach the end of the data."
     )
 
 
@@ -150,12 +147,12 @@ def filing_year_sentence(table: pd.DataFrame, horizon: int = 365) -> str | None:
     elif change > 0:
         trend = (
             f"higher for {last['label']} filings than for {first['label']} filings, "
-            "so later cohorts were waiting longer at the same point"
+            "so more of the later cases were waiting longer than a year"
         )
     else:
         trend = (
             f"lower for {last['label']} filings than for {first['label']} filings, "
-            "so later cohorts were decided sooner at the same point"
+            "so a larger share of the later cases had closed by then"
         )
     return (
         f"At {followup_label(horizon)} after filing, " + ", ".join(values[:-1]) + f" and {values[-1]} were still open. "

@@ -10,13 +10,29 @@ Time in Limbo is an interactive Streamlit dashboard that follows **830,098 immig
 
 **Overview**
 
-Overview introduces the four-court cohort and includes five stories labeled as fictional illustrations.
+Overview introduces the four courts and shares a [documented account from each court](evaluation/court_stories.py). Each account links to dated reporting or a federal court record. The accounts describe detention during proceedings, including later release or an order for release. We did not match anyone to an entry in the data or infer anyone’s current custody status.
 
-![Time in Limbo Overview showing 830,098 proceedings, filing cohorts, and fictional illustrations](docs/screenshots/dashboard-overview.png)
+![Overview showing 830,098 proceedings, filings before and after January 1, 2025, and public accounts at Federal Plaza and Broadway](docs/screenshots/dashboard-overview.png)
+
+<details>
+<summary>View the map of cases by recorded nationality</summary>
+
+![The four courts recorded the most proceedings for Ecuador, followed by Venezuela, Colombia and Peru. Gray indicates no published count.](docs/screenshots/nationality-map.png)
+
+The map counts proceedings filed in the four study courts. [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) provides the boundaries.
+
+</details>
 
 **Released outcomes**
 
 ![Time in Limbo Released outcomes chart showing no recorded completion, court moves, and recorded decisions](docs/screenshots/released-outcomes.png)
+
+## Explore the dashboard
+
+- **Nationality** shows recorded case counts on a map. Compare the largest groups at 12 or 24 months to see the estimated share of cases still open.
+- **Model evaluation** includes **Cox Model** and **Simple estimates**. The ranking score measures how often each method puts two comparable waits in the right order. A tie earns half credit. The one-year check compares earlier estimates with later cases we could follow long enough.
+- **Wait times by group** compares courts and custody categories. Under **Court**, expand **Who are the immigration judges at each court?** for the Justice Department’s current directories at [26 Federal Plaza](https://www.justice.gov/eoir/new-york-federal-plaza-immigration-court), [290 Broadway](https://www.justice.gov/eoir/new-york-broadway-immigration-court), [201 Varick Street](https://www.justice.gov/eoir/new-york-varick-immigration-court) and [Newark](https://www.justice.gov/eoir/newark-immigration-court). Court records cannot establish who caused a delay.
+- **Wait times by filing year** compares cases at the same point after filing. **How cases end** distinguishes decisions, court moves and missing end dates for cases marked Released.
 
 ## What is implemented
 
@@ -41,7 +57,7 @@ Valentina's survival model (`model/survival_model.py`) fits a Cox proportional h
 
 ## Limits
 
-These results describe groups of public EOIR removal proceedings. They do not predict an individual outcome, name or rank judges, or offer legal advice. Pending proceedings, and proceedings closed only because they changed venue or transferred, stay in the analysis as censored records. Published breakdowns omit groups with fewer than 50 proceedings. Nationality is a group description, not a baseline input. The survival model uses nationality and language as inputs by team decision, and its hazard ratios are associations, not evidence of discrimination. Court, custody, and nationality differences can reflect policy and scheduling, so the figures are associations, not causes.
+These results describe groups of public EOIR removal proceedings. They do not predict an individual outcome, name or rank judges, or offer legal advice. We count time until the data ends for pending cases and until the move for cases that change courts. Published breakdowns omit groups with fewer than 50 proceedings. The Cox model can include nationality and language. The simple estimates use neither. Differences across groups can reflect case mix, policies and scheduling. They cannot establish causes or discrimination.
 
 The dashboard does not offer a control to lower the size floor. Omitted groups are not named, and breakdowns do not include a total row, so they will not sum to the cohort count.
 

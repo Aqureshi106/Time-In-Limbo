@@ -521,10 +521,10 @@ def test_streamlit_dashboard_renders_all_pages(tmp_path: Path, monkeypatch):
     assert at.title[0].value == "Time in Limbo"
 
     for page_name, expected_title in (
-        ("page_groups", "Duration by group"),
+        ("page_groups", "Wait times by group"),
         ("page_nationality", "Nationality"),
-        ("page_baselines", "Baseline check on later filings"),
-        ("page_filing_year", "Duration by filing year"),
+        ("page_baselines", "Simple estimates"),
+        ("page_filing_year", "Wait times by filing year"),
         ("page_outcomes", "How cases end"),
     ):
         runner = tmp_path / f"run_{page_name}.py"
@@ -539,7 +539,7 @@ def test_streamlit_dashboard_renders_all_pages(tmp_path: Path, monkeypatch):
         if page_name == "page_outcomes":
             page_test.radio[0].set_value("Released custody group").run(timeout=30)
             assert len(page_test.exception) == 0
-            assert any("Released outcomes" in item.value for item in page_test.info)
+            assert any("too few cases marked Released" in item.value for item in page_test.info)
 
 
 def test_build_analysis_table_deduplicates_lookups_and_filters_scope(tmp_path: Path):
@@ -751,7 +751,7 @@ def test_model_results_loader_reads_runs_and_labels(tmp_path: Path):
 
     results = load_model_results(tmp_path)
     ratios = find_run(results, "main", "with_demographics")["ratios"]
-    assert ratios["label"].tolist() == ["Court: NYB (Broadway, Manhattan)", "Attorney on record", "Nationality: Guatemala"]
+    assert ratios["label"].tolist() == ["Court: 290 Broadway", "Attorney on record", "Nationality: Guatemala"]
     assert ratios["demographic"].tolist() == [False, False, True]
     assert scores_table(results).iloc[0]["Cox C-index"] == "0.737"
 
@@ -792,13 +792,14 @@ def test_model_headline_and_period_table(tmp_path: Path):
 
     _write_model_outputs(tmp_path)
     results = load_model_results(tmp_path)
-    points = headline_points(results, find_run(results, "main", "with_demographics"))
-    assert "Broadway and Varick" in points[0] and "2.7 to 2.9 times as fast" in points[0]
-    assert "about 2.3 times as slow" in points[1]
-    assert "about 3.0 times as slow" in points[2]
-    assert "74%" in points[3] and "70%" in points[3]
+    run = find_run(results, "main", "with_demographics")
+    points = headline_points(run)
+    assert "290 Broadway" in points[0] and "2.9 times the rate at 26 Federal Plaza" in points[0]
+    assert "201 Varick Street" in points[1] and "2.7 times the rate" in points[1]
+    assert "Newark" in points[2] and "57% lower" in points[2]
+    assert headline_points({**run, "references": {}}) == []
     table = period_display(results["periods"])
-    assert table.iloc[0].tolist() == ["Court: NYB (Broadway, Manhattan)", "2.49", "3.62"]
+    assert table.iloc[0].tolist() == ["Court: 290 Broadway", "2.49", "3.62"]
     assert results["charts"] == {}
 
 
@@ -830,10 +831,10 @@ def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch
     page.run(timeout=30)
     assert len(page.exception) == 0
     headers = [header.value for header in page.subheader]
-    assert "The short version" in headers
+    assert "Which case took longer?" in headers
     assert "Same city, very different waits" not in headers
-    assert "Cases with an attorney wait longer" in headers
-    assert "Do these effects hold over time?" in headers
+    assert "How do waits differ when a lawyer is on record?" in headers
+    assert "Do the differences change after a year?" in headers
 
 
 def test_code_names_map_codes_and_pass_unknown_names_through():
@@ -928,12 +929,17 @@ def test_outcomes_by_court_split_absentia_and_hide_small_cells():
 
 
 def test_report_html_has_filing_year_and_outcome_sections(tmp_path: Path):
+    from evaluation.constants import JUDGE_DIRECTORIES
+    from evaluation.court_stories import COURT_STORIES
+
     frame = _pattern_frame()
     frame["dec_code"] = "X"
     frame["other_comp"] = None
     frame["absentia"] = "Y"
     report = build_report(frame, cutoff="2025-01-01", min_group_size=5)
     page = render_html(report)
-    assert "Duration by filing year" in page
+    assert "Wait times by filing year" in page
+    assert all(url in page for url in JUDGE_DIRECTORIES.values())
+    assert all(url in page for story in COURT_STORIES for _, url in story.sources)
     assert "How cases end, by court" in page
     assert "removal orders" in page

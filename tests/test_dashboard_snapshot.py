@@ -8,7 +8,8 @@ from streamlit.testing.v1 import AppTest
 
 from app import pages_impl
 from app.dashboard_snapshot import SNAPSHOT_PATH, read_snapshot
-from evaluation.nationality import STORY_LABEL
+from evaluation.constants import COURT_LABELS
+from evaluation.court_stories import COURT_STORIES, STORY_HEADING, STORY_NOTE
 
 
 def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypatch):
@@ -26,13 +27,26 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
         assert at.get("plotly_chart")
         if page == "cohort":
             assert at.metric[0].value == f"{snapshot['report']['analysis_rows']:,}"
-            assert any(heading.value == "What the wait can feel like" for heading in at.subheader)
-            assert sum(caption.value == STORY_LABEL for caption in at.caption) == 5
+            assert any(heading.value == STORY_HEADING for heading in at.subheader)
+            captions = "\n".join(caption.value for caption in at.caption)
+            assert STORY_NOTE in captions
+            assert len(COURT_STORIES) == len(COURT_LABELS)
+            assert {story.court for story in COURT_STORIES} == set(COURT_LABELS)
+            for story in COURT_STORIES:
+                assert any(story.account == paragraph.value for paragraph in at.markdown)
+                assert story.sources and COURT_LABELS[story.court] in captions
+                assert all(url.startswith("https://") and url in captions for _, url in story.sources)
         if page == "groups":
+            assert any("45.5%" in p.value and "83.4%" in p.value for p in at.markdown)
+            assert set(pages_impl.JUDGE_DIRECTORIES) == set(COURT_LABELS)
+            for code, url in pages_impl.JUDGE_DIRECTORIES.items():
+                assert url.startswith("https://www.justice.gov/eoir/")
+                assert any(f"[{COURT_LABELS[code]}]({url})" in p.value for p in at.markdown)
             at.radio[0].set_value("Custody status").run(timeout=30)
             assert not at.exception
             assert not at.error
             assert any("fewer than 20 proceedings" in caption.value for caption in at.caption)
+            assert any("69.3%" in p.value and "86.5%" in p.value for p in at.markdown)
             chart = json.loads(at.get("plotly_chart")[0].proto.spec)
             detained_hover = [
                 trace["hovertemplate"] for trace in chart["data"]
@@ -50,8 +64,16 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
             assert not at.exception
             assert at.get("plotly_chart")
         if page == "nationality":
-            assert all(heading.value != "What the wait can feel like" for heading in at.subheader)
-            assert all(caption.value != STORY_LABEL for caption in at.caption)
+            assert all(heading.value != STORY_HEADING for heading in at.subheader)
+            assert all(caption.value != STORY_NOTE for caption in at.caption)
+            assert any("Ecuador" in p.value and "151,476" in p.value for p in at.markdown)
+        if page == "baselines":
+            assert any("634" in p.value and "4,620" in p.value for p in at.markdown)
+            assert "Gap in percentage points" in at.dataframe[1].value
+            bars = json.loads(at.get("plotly_chart")[1].proto.spec)
+            assert [trace["type"] for trace in bars["data"]] == ["bar", "bar"]
+            assert bars["layout"]["barmode"] == "group"
         if page == "model":
             assert not at.info
             assert at.get("imgs")
+            assert any("73.7%" in p.value and "70.2%" in p.value for p in at.markdown)

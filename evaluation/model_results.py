@@ -131,44 +131,24 @@ def ratio_display(ratios: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def pace_phrase(ratio: float) -> str:
-    """Plain words for a hazard ratio: 3.1 -> 'about 3.1 times as fast'."""
-
-    if ratio >= 1:
-        return f"about {ratio:.1f} times as fast"
-    return f"about {1 / ratio:.1f} times as slow"
-
-
-def headline_points(results: dict, run: dict) -> list[str]:
-    """The short version of the model page, built from the saved results."""
-
+def headline_points(run: dict) -> list[str]:
+    """Compare decision rates for similar cases still open, without inferring causes."""
+    if run["ratios"].empty:
+        return []
+    ratios = run["ratios"].set_index("covariate")["hazard_ratio"]
     points = []
-    ratios = run["ratios"].set_index("covariate")["hazard_ratio"] if not run["ratios"].empty else pd.Series()
-    fast = [code for code in ("NYB", "NYV") if f"court_code={code}" in ratios]
-    if fast:
-        names = " and ".join({"NYB": "Broadway", "NYV": "Varick"}[code] for code in fast)
-        low = min(ratios[f"court_code={code}"] for code in fast)
-        high = max(ratios[f"court_code={code}"] for code in fast)
-        points.append(
-            f"**Where a case is filed matters a lot.** {names} reach decisions about "
-            f"{low:.1f} to {high:.1f} times as fast as 26 Federal Plaza, with everything else in the "
-            "model held equal."
-        )
-    if "court_code=NEW" in ratios:
-        points.append(f"**Newark is the slowest court**, {pace_phrase(ratios['court_code=NEW'])} as 26 Federal Plaza.")
-    if "has_attorney" in ratios:
-        points.append(
-            "**Cases with an attorney on record take longer**, "
-            f"{pace_phrase(ratios['has_attorney'])}. That is a pattern, not a cause: people with "
-            "attorneys often apply for relief, which takes longer."
-        )
-    cox, km = run.get("c_index_cox"), run.get("c_index_km_court_custody")
-    if cox is not None and km is not None:
-        points.append(
-            f"**The model beats a simple baseline.** Given two later cases, it picks which one is decided "
-            f"first {cox:.0%} of the time, against {km:.0%} for the court x custody baseline and 50% "
-            "for a coin flip."
-        )
+    reference = (run.get("references") or {}).get("court_code")
+    if reference:
+        base = COURT_LABELS.get(reference, reference)
+        for code in ("NYB", "NYV", "NEW", "NYC"):
+            if f"court_code={code}" not in ratios:
+                continue
+            rate = ratios[f"court_code={code}"]
+            comparison = (
+                f"{rate:.1f} times the rate at {base}" if rate >= 1
+                else f"{1 - rate:.0%} lower than at {base}"
+            )
+            points.append(f"At **{COURT_LABELS[code]}**, the estimated decision rate was {comparison}.")
     return points
 
 
