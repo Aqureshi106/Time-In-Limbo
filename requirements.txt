@@ -2,7 +2,7 @@
 streamlit==1.50.0
 plotly==6.3.1
 
-# EOIR extracts and judge assignment checks
+# EOIR assignments, hearing schedules and requests for relief
 duckdb==2.0.0
 
 # Wait-time estimates and model outputs

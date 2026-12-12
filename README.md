@@ -34,7 +34,7 @@ The map counts proceedings filed in the four study courts. [Natural Earth](https
 - **Simple estimates** compares earlier estimates with later cases we could follow long enough.
 - **Wait times by group** compares courts and custody categories. Under **Court**, expand **Who are the immigration judges at each court?** for the Justice Department’s current directories at [26 Federal Plaza](https://www.justice.gov/eoir/new-york-federal-plaza-immigration-court), [290 Broadway](https://www.justice.gov/eoir/new-york-broadway-immigration-court), [201 Varick Street](https://www.justice.gov/eoir/new-york-varick-immigration-court) and [Newark](https://www.justice.gov/eoir/newark-immigration-court). Court records cannot establish who caused a delay.
 - **Wait times by filing year** compares cases at the same point after filing. **How cases end** distinguishes decisions, court moves and missing end dates for cases marked Released.
-- **Decisions by judge** compares counts and percentages within one court. Select removal orders, orders in the person's absence, grants of relief, dismissals, terminations or all matched decisions.
+- **[Decisions by judge](https://time-in-limbo.streamlit.app/page_judges)** compares counts and percentages within one court. Select removal orders, orders in the person's absence, grants of relief, dismissals, terminations or all matched decisions.
 
 ## How we match decisions to judges
 
@@ -50,6 +50,23 @@ We matched **165,536 of 221,803 recorded decisions (74.6%)** before hiding small
 Coverage varies by outcome. For example, we matched 136,603 of 175,327 removal orders (77.9%) and 3,643 of 10,833 terminations (33.6%). The dashboard shows the match rate for the selected court and outcome. Each judge’s percentage uses all their matched decisions at that court, including other outcomes such as voluntary departure. Orders in a person's absence are part of the removal count.
 
 The team revised its court-only scope to include named comparisons of recorded decisions. The records cannot verify who signed an order, whether someone was deported, what happened on appeal or who caused a delay. Caseloads, case types, attendance and time on the bench differ. These figures cannot measure a judge's fairness.
+
+### What can affect a judge comparison?
+
+Try **Assignments** at 26 Federal Plaza and then select Newark. Across the four courts, **661,130 of 830,098 proceedings (79.6%)** had a [random assignment code](https://deportationdata.org/docs/eoir/codebook-original.html) on the earliest recorded schedule entry. Within that group, we identified the judge at both scheduling and the completion hearing for 128,584 proceedings. **40,411 (31.4%)** listed a different judge at the end. We exclude unnamed visiting judges, administrative codes and ambiguous matches from this comparison. An unclear scheduling entry cannot establish how a judge was chosen.
+
+<details>
+<summary>See how first assignments compare with the judges at completion</summary>
+
+![At 26 Federal Plaza, 279,474 of 355,424 proceedings had a random assignment code. Of those with identifiable judges at both stages, 11,926 of 51,143 listed a different final judge.](docs/screenshots/judge-assignments.png)
+
+</details>
+
+The other views let you check one question at a time.
+
+- **Case mix** compares a judge’s matched decisions with the whole court, including that judge. A representation filing counts only if the first case-level EOIR-28 was on file by the decision date. It cannot verify that a representative attended. The absence flag concerns the decision and cannot describe every hearing. The nationality chart shows the court’s eight most frequent groups. For relief requested, each application type counts once per proceeding if received by the decision date. People can request multiple forms of relief.
+- **Presidential terms** groups matched decisions by date, splitting on January 20, 2025. Choose **Same judges in both periods** to limit both groups to judges with at least 50 matched decisions in each period. The policy notes link to the [original dedicated docket](https://www.justice.gov/eoir/additional-dedicated-docket-statistics) and [2025 changes](https://www.justice.gov/eoir/media/1411511/dl). The windows differ in length and case mix. The comparison cannot isolate a policy effect.
+- **Workload & service** shows study proceedings listing a judge, those still open at the cutoff or matched decisions. The horizontal axis shows time between the [published appointment month](evaluation/judge_appointments.json) and the last matched decision at that court. It can include breaks or service elsewhere. Each appointment links to a biography from the Justice Department or [TRAC](https://tracreports.org/immigration/reports/judgereports/).
 
 ## What is implemented
 
@@ -104,7 +121,7 @@ The survival model writes `outputs/model/`. Its page shows nationality and langu
 
 After rebuilding the analysis CSV and model, run `python3 -m app.dashboard_snapshot` to refresh the aggregate snapshot used by Streamlit Community Cloud. The bundle contains group summaries, chart values, and fitted model results.
 
-For the judge comparison, run `python3 -m evaluation.judicial_decisions` with the same analysis CSV. The command queries the public database and writes `app/data/judicial_decisions.json`. Use `--source path/to/eoir.duckdb` to supply a local copy from the same release. The app reads only the small published file. It contains court totals, judge names and counts without any respondent, case or proceeding IDs. We omit counts below 50 and withhold additional values when subtraction would expose a small group.
+For the judge comparisons, run `python3 -m evaluation.judicial_decisions` with the dated analysis CSV. The command exports `app/data/judicial_decisions.json` and `app/data/judicial_context.json`. Use `--source path/to/eoir.duckdb` for a local copy of the [database version used for this release](https://huggingface.co/datasets/Nason/eoir-database/tree/ceb07cc10960694ae20dc5388bca673fe1354128). The app uses aggregate files without respondent, case or proceeding IDs. We omit small counts and withhold additional values to protect small groups.
 
 To evaluate Elhadji's prepared table instead, point the evaluator at its `analysis.csv`. The analysis date comes from the table's `as_of` column. A table prepared without `--provisional` or `--rules` holds only pending proceedings, and the evaluator refuses it.
 

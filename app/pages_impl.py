@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 
 from app.dashboard_snapshot import SNAPSHOT_PATH, read_snapshot
+from app.judge_context import VIEWS, render_context
 from evaluation.charts import (
     c_index_figure,
     calibration_figure,
@@ -333,12 +334,19 @@ def page_judges() -> None:
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     courts = data["courts"]
+    view = st.segmented_control("Explore judge decisions", list(VIEWS), format_func=VIEWS.get,
+                                default="O", label_visibility="collapsed")
+    if view and view != "O":
+        render_context(_repo_root(), data, view, show_chart)
+        render_footer()
+        return
     st.markdown(
         "We count decisions where **the same judge** appears on the case and the hearing that ended it. "
         "A removal order alone cannot tell us whether someone was deported."
     )
     left, right = st.columns([2, 3])
-    code = left.selectbox("Court", [c for c in COURT_LABELS if c in courts], format_func=COURT_LABELS.get)
+    code = left.selectbox("Court", [c for c in COURT_LABELS if c in courts],
+                          format_func=COURT_LABELS.get, key="judge-court")
     key = right.selectbox("Outcome", list(OUTCOMES), format_func=OUTCOMES.get)
     court = courts[code]
     judges = court["judges"]

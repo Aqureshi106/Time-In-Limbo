@@ -299,6 +299,60 @@ def outcome_bars(shares: pd.DataFrame, order) -> go.Figure | None:
     return figure
 
 
+def context_bars(title: str, series: dict[str, dict], *, whole: bool = False) -> go.Figure:
+    """Each row is a label mapped to (share, plain-language detail)."""
+    fig = go.Figure()
+    labels = list(dict.fromkeys(k for rows in series.values() for k in rows))
+    legend = len(series) > 1
+    for color, (name, rows) in zip((_ACCENT, "#77a6cf"), series.items()):
+        numbers = [rows[k][0] if k in rows else None for k in labels]
+        formatted = [
+            "" if x is None else "<0.1%" if 0 < x < 0.001 else f"{x:.0%}" if whole else f"{x:.1%}"
+            for x in numbers
+        ]
+        fig.add_bar(
+            x=numbers, y=labels, name=name, orientation="h", text=formatted,
+            marker_color=color, texttemplate="%{text}",
+            textposition="outside", textfont=dict(color=_INK, weight=600, size=13), cliponaxis=False,
+            customdata=[rows[k][1] if k in rows else "" for k in labels],
+            hovertemplate="<b>%{fullData.name}</b><br>%{y}<br>%{text} · %{customdata}<extra></extra>",
+        )
+    _base(fig, title)
+    fig.update_layout(
+        height=max(285, len(labels) * (69 if legend else 52) + (148 if legend else 106)),
+        margin=dict(l=10, r=60, b=38, t=60), showlegend=legend, barmode="group",
+        legend=dict(orientation="h", x=0, y=-0.12, yanchor="top", font=dict(color=_INK, size=12)),
+        bargap=0.28, bargroupgap=0.1,
+    )
+    fig.update_yaxes(autorange="reversed", tickmode="array", tickvals=labels,
+                     ticktext=["<br>".join(wrap(k, width=17)) for k in labels])
+    fig.update_xaxes(range=[0, 1], tickformat=".0%", showgrid=True, nticks=5)
+    return fig
+
+
+def workload_scatter(rows: list[dict], selected: str, label: str) -> go.Figure:
+    """Compare the recorded workload with elapsed time since appointment."""
+    fig = go.Figure()
+    for focus in (False, True):
+        points = [r for r in rows if (r["judge"] == selected) == focus]
+        if not points:
+            continue
+        fig.add_scatter(
+            x=[r["years"] for r in points], y=[r["volume"] for r in points], mode="markers",
+            customdata=[[r["judge"], r["start"], r["last"]] for r in points],
+            marker=dict(size=16 if focus else 12, color=_ACCENT if focus else "#8fb4d6",
+                        line=dict(color=_INK if focus else "#ffffff", width=1.3)),
+            hovertemplate=("<b>%{customdata[0]}</b><br>" + label + " · %{y:,.0f}<br>"
+                           "Appointed %{customdata[1]}<br>Last matched decision %{customdata[2]}"
+                           "<br>%{x:.1f} years apart<extra></extra>"),
+        )
+    _base(fig, label)
+    fig.update_layout(showlegend=False, height=375, margin=dict(l=38, r=22, t=60, b=52))
+    fig.update_xaxes(title_text="Years since appointment", rangemode="tozero", showgrid=True, nticks=6)
+    fig.update_yaxes(rangemode="tozero", tickformat=",d", nticks=6, showgrid=True)
+    return fig
+
+
 def judge_bars(rows: pd.DataFrame, outcome: str, *, share: bool) -> go.Figure:
     """Show one outcome, with every bar's count and denominator in its tooltip."""
     values = rows["share"] if share else rows["count"]

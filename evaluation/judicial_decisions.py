@@ -13,6 +13,7 @@ from pathlib import Path
 import duckdb
 
 from evaluation.constants import ANALYSIS_CSV, COURT_LABELS, DEFAULT_MIN_GROUP_SIZE
+from evaluation.judicial_context import CONTEXT_PATH, build_context
 
 DEFAULT_SOURCE = "https://huggingface.co/datasets/Nason/eoir-database/resolve/main/eoir.duckdb"
 SNAPSHOT = Path("app/data/judicial_decisions.json")
@@ -94,20 +95,24 @@ def match_judges(con: duckdb.DuckDBPyConnection) -> None:
                                  AND s.IDNCASE = d.case_id) = count(*)
     """)
     con.execute("""
-        CREATE TEMP TABLE matched AS
-        WITH names AS (
+        CREATE TEMP TABLE named_judges AS
+        SELECT * FROM (
             SELECT JUDGE_CODE, min(trim(JUDGE_NAME)) AS judge
             FROM eoir.lu_judge
             GROUP BY JUDGE_CODE
             HAVING count(DISTINCT lower(trim(JUDGE_NAME))) = 1
-        ), candidates AS (
+        )
+        WHERE regexp_matches(judge, '^[^,<>]+, +[^,<>]+')
+          AND NOT regexp_matches(lower(judge), 'training|visiting judge|docket|calendar|unknown|test judge')
+    """)
+    con.execute("""
+        CREATE TEMP TABLE matched AS
+        WITH candidates AS (
             SELECT d.*, a.judge_code, n.judge
             FROM decisions d
             JOIN assignments a USING (proceeding_id)
             JOIN hearings h USING (proceeding_id, judge_code)
-            JOIN names n ON n.JUDGE_CODE = a.judge_code
-            WHERE regexp_matches(n.judge, '^[^,<>]+, +[^,<>]+')
-              AND NOT regexp_matches(lower(n.judge), 'training|visiting judge|docket|calendar|unknown|test judge')
+            JOIN named_judges n ON n.JUDGE_CODE = a.judge_code
         )
         SELECT * FROM candidates
         QUALIFY count(DISTINCT judge_code) OVER (PARTITION BY court_code, lower(judge)) = 1
@@ -152,7 +157,11 @@ def main() -> None:
     parser.add_argument("--csv", type=Path, default=Path(ANALYSIS_CSV))
     parser.add_argument("--source", default=DEFAULT_SOURCE, help="EOIR DuckDB file or URL")
     parser.add_argument("--output", type=Path, default=SNAPSHOT)
+    parser.add_argument("--context-output", type=Path, help="Also export the context views for these same decisions")
     args = parser.parse_args()
+    context_path = args.context_output or (CONTEXT_PATH if args.output == SNAPSHOT else None)
+    if context_path and context_path.resolve() == args.output.resolve():
+        parser.error("Use different output files for decisions and context.")
     with duckdb.connect() as con:
         con.execute("SET threads=4; SET memory_limit='1GB'")
         if args.source.startswith(("https://", "http://")):
@@ -160,10 +169,15 @@ def main() -> None:
         source = args.source.replace("'", "''")
         con.execute(f"ATTACH '{source}' AS eoir (READ_ONLY)")
         result = build_snapshot(con, args.csv)
+        if context_path:
+            context = build_context(con, result)
     if any(not result["courts"].get(code, {}).get("judges") for code in COURT_LABELS):
         raise ValueError("No publishable judge totals for at least one court. Check both source versions.")
     args.output.parent.mkdir(exist_ok=True, parents=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if context_path:
+        context_path.parent.mkdir(exist_ok=True, parents=True)
+        context_path.write_text(json.dumps(context, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for code, court in result["courts"].items():
         print(f"{code}  {court['matched']['decisions']:,} of {court['eligible']['decisions']:,} decisions matched")
 
