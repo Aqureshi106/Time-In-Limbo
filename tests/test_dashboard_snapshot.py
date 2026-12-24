@@ -1,5 +1,6 @@
 """The deployment checkout can render the dashboard from published results."""
 
+import gzip
 import json
 from pathlib import Path
 from shutil import copyfile
@@ -82,3 +83,13 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
             assert not at.info
             assert at.get("imgs")
             assert any("73.7%" in p.value and "70.2%" in p.value for p in at.markdown)
+
+
+def test_a_damaged_bundle_shows_a_message_instead_of_a_traceback(tmp_path, monkeypatch):
+    bundled = tmp_path / SNAPSHOT_PATH
+    bundled.parent.mkdir(parents=True)
+    bundled.write_bytes(gzip.compress(b"{}")[:10] + b"\xff" * 20)
+    monkeypatch.setattr(pages_impl, "_repo_root", lambda: tmp_path)
+    at = AppTest.from_string("from app.pages_impl import page_cohort\npage_cohort()").run(timeout=30)
+    assert not at.exception
+    assert "Could not read the bundled dashboard results" in at.error[0].value

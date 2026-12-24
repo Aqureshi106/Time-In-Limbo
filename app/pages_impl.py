@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import zlib
 from pathlib import Path
 
 import pandas as pd
@@ -101,7 +102,7 @@ def _bundled_snapshot() -> dict | None:
         return None
     try:
         return _cached_snapshot(path, path.stat().st_mtime_ns)
-    except (OSError, EOFError, KeyError, ValueError) as exc:
+    except (OSError, EOFError, KeyError, ValueError, zlib.error) as exc:
         st.error(f"Could not read the bundled dashboard results: {exc}")
         return None
 
