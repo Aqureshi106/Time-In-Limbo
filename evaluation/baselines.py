@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import numpy as np
 import pandas as pd
-from lifelines import KaplanMeierFitter
-from lifelines.utils import restricted_mean_survival_time
 
 from evaluation.constants import DEFAULT_MIN_GROUP_SIZE
 
+if TYPE_CHECKING:
+    from lifelines import KaplanMeierFitter
+
 
 def fit_km(frame: pd.DataFrame) -> KaplanMeierFitter:
+    # The dashboard imports this module but fits nothing from published results,
+    # so the slow lifelines import waits until a curve is needed.
+    from lifelines import KaplanMeierFitter
+
     model = KaplanMeierFitter()
     model.fit(frame["duration_days"], frame["event"])
     return model
@@ -44,6 +51,8 @@ def restricted_mean_days(model: KaplanMeierFitter, window: float) -> float | Non
     curve stops before `window` with proceedings still open, because the rest of
     the window has no data. A curve that reaches zero earlier is fully known.
     """
+
+    from lifelines.utils import restricted_mean_survival_time
 
     curve_ended_open = float(model.survival_function_.iloc[-1, 0]) > 0
     if last_followup_day(model) < window and curve_ended_open:

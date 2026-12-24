@@ -2,6 +2,8 @@
 
 import gzip
 import json
+import subprocess
+import sys
 from pathlib import Path
 from shutil import copyfile
 
@@ -93,3 +95,10 @@ def test_a_damaged_bundle_shows_a_message_instead_of_a_traceback(tmp_path, monke
     at = AppTest.from_string("from app.pages_impl import page_cohort\npage_cohort()").run(timeout=30)
     assert not at.exception
     assert "Could not read the bundled dashboard results" in at.error[0].value
+
+
+def test_the_published_dashboard_starts_without_the_modeling_packages():
+    check = "import sys, app.pages_impl; print(sorted({'duckdb', 'lifelines', 'matplotlib', 'scipy'} & set(sys.modules)))"
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, "-c", check], cwd=root, capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "[]"

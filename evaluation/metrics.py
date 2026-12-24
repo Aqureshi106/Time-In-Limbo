@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from lifelines.utils import concordance_index
 
 from evaluation.baselines import KaplanMeierBaseline
 from evaluation.constants import DEFAULT_MIN_GROUP_SIZE, HORIZONS
@@ -16,6 +15,8 @@ def c_index(frame: pd.DataFrame, predicted_scores: np.ndarray) -> float | None:
 
     Returns None when censoring leaves no comparable pairs.
     """
+
+    from lifelines.utils import concordance_index
 
     if len(frame) == 0:
         return None
