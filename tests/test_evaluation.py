@@ -944,3 +944,12 @@ def test_report_html_has_filing_year_and_outcome_sections(tmp_path: Path):
     assert all(url in page for story in COURT_STORIES for _, url in story.sources)
     assert "How cases end, by court" in page
     assert "removal orders" in page
+
+
+def test_report_lists_filing_years_in_order_instead_of_by_size():
+    years = ["2022"] * 20 + ["2023"] * 40 + ["2025"] * 20
+    frame = pd.DataFrame(
+        [_row(pid, "Detained", "NYC", f"{year}-03-01", f"{year}-09-01") for pid, year in enumerate(years)]
+    )
+    page = render_html(build_report(frame, cutoff="2025-01-01", min_group_size=5))
+    assert '"y":["2022","2023"]' in page

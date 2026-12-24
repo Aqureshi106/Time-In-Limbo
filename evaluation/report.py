@@ -497,7 +497,7 @@ def render_html(report: dict) -> str:
         + f"<p>{html.escape(YEAR_CAVEAT)}</p>"
         + take_figure(km_figure(report["year_curves"], "Share still open, by filing year"))
         + (
-            take_figure(volume_bars(report["year_table"], "Proceedings by eligible filing year"))
+            take_figure(volume_bars(report["year_table"], "Proceedings by eligible filing year", largest_first=False))
             if not report["year_table"].empty else ""
         )
         + _detail_html("Filing-year duration estimates and counts", _table_html(_display_table(report["year_table"])))

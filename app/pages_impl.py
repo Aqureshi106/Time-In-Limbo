@@ -166,7 +166,7 @@ def page_cohort() -> None:
     split_counts = pd.DataFrame(
         {"label": [f"Before {split_label}", f"From {split_label}"], "n": [report["train_rows"], report["test_rows"]]}
     )
-    show_chart(volume_bars(split_counts, "When were the cases filed?"), key="cohort-volume")
+    show_chart(volume_bars(split_counts, "When were the cases filed?", largest_first=False), key="cohort-volume")
     st.caption(
         "We used earlier filings to estimate wait times and later filings to check those estimates. "
         "Each proceeding counts once. One person can have several proceedings."
@@ -275,7 +275,7 @@ def page_filing_year() -> None:
     else:
         show_chart(figure, key="filing-year-duration")
         st.caption("Compare the lines at 12 months to see how many cases were still open a year after filing. Each year shown has at least a full year of follow-up.")
-        show_chart(volume_bars(report["year_table"], "Cases filed each year"), key="filing-year-volume")
+        show_chart(volume_bars(report["year_table"], "Cases filed each year", largest_first=False), key="filing-year-volume")
         with st.expander("Wait times and case counts"):
             st.markdown(year_intro(report))
             st.markdown(YEAR_CAVEAT)

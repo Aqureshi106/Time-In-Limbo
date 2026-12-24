@@ -59,6 +59,9 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
             assert displayed.loc["Detained", "Median months to completion"] == (
                 "Insufficient follow-up for a stable estimate"
             )
+        if page == "filing_year":
+            volume = json.loads(at.get("plotly_chart")[1].proto.spec)
+            assert volume["data"][0]["y"] == ["2022", "2023", "2024"]
         if page == "outcomes":
             at.radio[0].set_value("Released custody group").run(timeout=30)
             assert not at.exception

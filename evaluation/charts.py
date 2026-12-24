@@ -117,10 +117,11 @@ def km_figure(curves: pd.DataFrame, title: str, *, summary: pd.DataFrame | None 
     return figure
 
 
-def volume_bars(table: pd.DataFrame, title: str) -> go.Figure | None:
+def volume_bars(table: pd.DataFrame, title: str, *, largest_first: bool = True) -> go.Figure | None:
+    """Pass `largest_first=False` for periods, so they keep the table's date order."""
     if table.empty:
         return None
-    ordered = table.sort_values("n", ascending=False, kind="stable")
+    ordered = table.sort_values("n", ascending=False, kind="stable") if largest_first else table
     fig = go.Figure(
         go.Bar(
             x=ordered["n"],
