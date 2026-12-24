@@ -148,7 +148,7 @@ def nationality_volume_map(table: pd.DataFrame) -> tuple[go.Figure | None, pd.Da
         title=dict(text="Cases by recorded nationality", x=0.02, xanchor="left"),
         xaxis=dict(visible=False, range=[-180, 180], constrain="domain"),
         yaxis=dict(visible=False, range=[-60, 85], scaleanchor="x", constrain="domain"),
-        dragmode="pan",
+        dragmode=False,  # Lets a phone scroll the page when a swipe starts on the map.
         hovermode="closest",
         hoverlabel=dict(namelength=-1),
         paper_bgcolor="#ffffff",

@@ -33,6 +33,7 @@ def _base(fig: go.Figure, title: str) -> go.Figure:
         hoverlabel=dict(bgcolor=_INK, bordercolor=_INK, font=dict(color="#ffffff", size=13)),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        dragmode=False,  # Lets a phone scroll the page when a swipe starts on the chart.
     )
     axis_style = dict(
         automargin=True, gridcolor=_GRID, linecolor=_GRID, ticks="", zeroline=False,

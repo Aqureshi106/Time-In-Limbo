@@ -25,6 +25,8 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
         assert not at.exception
         assert not at.error
         assert at.get("plotly_chart")
+        # Any other drag mode stops a phone from scrolling when a swipe starts on a chart.
+        assert all(json.loads(chart.proto.spec)["layout"]["dragmode"] is False for chart in at.get("plotly_chart"))
         if page == "cohort":
             assert at.metric[0].value == f"{snapshot['report']['analysis_rows']:,}"
             assert any(heading.value == STORY_HEADING for heading in at.subheader)
