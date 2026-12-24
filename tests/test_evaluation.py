@@ -415,6 +415,8 @@ def test_still_open_chart_marks_supported_horizons_in_months():
     figure = km_figure(curves, "Share still open")
     markers = [(trace.name, trace.x[0], trace.y[0]) for trace in figure.data if trace.mode == "markers"]
     assert markers == [("Longer", 12, 0.8), ("Longer", 24, 0.8), ("Shorter", 12, 1)]
+    # Over a wider dot, Plotly shows the tooltip of the line underneath instead.
+    assert all(trace.marker.size <= 6 for trace in figure.data if trace.mode == "markers")
     assert figure.layout.xaxis.title.text == "Months since filing"
 
 

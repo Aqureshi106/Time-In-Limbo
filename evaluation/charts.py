@@ -100,7 +100,8 @@ def km_figure(curves: pd.DataFrame, title: str, *, summary: pd.DataFrame | None 
                         x=[horizon / DAYS_PER_MONTH],
                         y=[group["still_open"].iloc[position]],
                         mode="markers",
-                        marker=dict(color=color, size=9, line=dict(color="white", width=1)),
+                        # Over a dot wider than 6, Plotly shows the line's tooltip. The outline makes it 9 wide.
+                        marker=dict(color=color, size=6, line=dict(color=color, width=3)),
                         name=label,
                         legendgroup=label,
                         showlegend=False,
