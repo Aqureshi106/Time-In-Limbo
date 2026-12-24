@@ -20,6 +20,8 @@ _GRID = "#e5ebf3"
 _GUIDE = "#7e8fa6"
 _RATE_TICKS = (0.125, 0.25, 0.5, 1, 2, 4, 8)
 _CURVE_COLORS = (_ACCENT, _TEAL, "#ac4828", "#7550a5", "#926000", "#a33964", "#426b33", "#53647b")
+# On a transparent chart, Plotly's own choice is faint white icons on a gray box.
+TOOLBAR = dict(bgcolor="rgba(255,255,255,0.85)", color=_MUTED, activecolor=_ACCENT)
 
 
 def _base(fig: go.Figure, title: str) -> go.Figure:
@@ -34,6 +36,7 @@ def _base(fig: go.Figure, title: str) -> go.Figure:
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         dragmode=False,  # Lets a phone scroll the page when a swipe starts on the chart.
+        modebar=TOOLBAR,
     )
     axis_style = dict(
         automargin=True, gridcolor=_GRID, linecolor=_GRID, ticks="", zeroline=False,

@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from evaluation.charts import TOOLBAR
 from evaluation.code_names import code_name
 
 
@@ -154,6 +155,7 @@ def nationality_volume_map(table: pd.DataFrame) -> tuple[go.Figure | None, pd.Da
         xaxis=dict(visible=False, range=[-180, 180], constrain="domain"),
         yaxis=dict(visible=False, range=[-60, 85], scaleanchor="x", constrain="domain"),
         dragmode=False,  # Lets a phone scroll the page when a swipe starts on the map.
+        modebar=TOOLBAR,
         hovermode="closest",
         hoverlabel=dict(namelength=-1),
         paper_bgcolor="#ffffff",
