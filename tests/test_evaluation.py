@@ -840,6 +840,45 @@ def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch
     assert any("can change after the first year" in p.value for p in page.markdown)
 
 
+def test_the_map_draws_the_bundled_country_outlines():
+    import gzip
+    import json
+
+    import evaluation.nationality as nationality
+
+    table = pd.DataFrame({"label": ["Mexico", "Ecuador", "Atlantis"], "n": [80_000, 300, 60]})
+    figure, unmapped = nationality.nationality_volume_map(table)
+    assert unmapped["label"].tolist() == ["Atlantis"]
+
+    bundled = Path(nationality.__file__).with_name("world_map.geojson.gz")
+    outlines = {
+        feature["id"]: [
+            point
+            for polygon in feature["geometry"]["coordinates"]
+            for ring in polygon
+            for point in (*ring, (None, None))
+        ]
+        for feature in json.loads(gzip.decompress(bundled.read_bytes()))["features"]
+    }
+    no_count, *countries, _ = figure.data
+    drawn = {trace.name: trace for trace in countries}
+    assert set(drawn) == {"Mexico<br>80,000 proceedings", "Ecuador<br>300 proceedings"}
+    mexico, ecuador = drawn["Mexico<br>80,000 proceedings"], drawn["Ecuador<br>300 proceedings"]
+    assert (mexico.fillcolor, ecuador.fillcolor) == (nationality._VOLUME_COLORS[5], nationality._VOLUME_COLORS[1])
+    for trace, expected in (
+        (mexico, outlines.pop("MEX")),
+        (ecuador, outlines.pop("ECU")),
+        (no_count, [point for outline in outlines.values() for point in outline]),
+    ):
+        # Half of the bundled file's last decimal, so every point still rounds to the same place.
+        np.testing.assert_allclose(
+            np.column_stack([np.asarray(trace.x, dtype=float), np.asarray(trace.y, dtype=float)]),
+            np.asarray(expected, dtype=float),
+            rtol=0,
+            atol=0.0005,
+        )
+
+
 def test_code_names_map_codes_and_pass_unknown_names_through():
     from evaluation.code_names import build_lookup, code_name, display_name
     from evaluation.model_results import covariate_label, reference_sentence
