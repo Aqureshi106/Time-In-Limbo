@@ -9,6 +9,7 @@ import math
 from pathlib import Path
 
 import pandas as pd
+from plotly.offline import get_plotlyjs
 
 from evaluation.baselines import KaplanMeierBaseline
 from evaluation.charts import (
@@ -368,26 +369,16 @@ def _section(title: str, limits: str, body: str) -> str:
     )
 
 
-def _figure_html(figure, include_js: bool) -> str:
+def _figure_html(figure) -> str:
     if figure is None:
         return "<p>No group was large enough to chart.</p>"
     chart = figure.to_html(
-        full_html=False, include_plotlyjs=include_js, config={"displaylogo": False, "scrollZoom": False}
+        full_html=False, include_plotlyjs=False, config={"displaylogo": False, "scrollZoom": False}
     )
     return f"<div class='chart'>{chart}</div>"
 
 
 def render_html(report: dict) -> str:
-    include_js = True
-
-    def take_figure(figure) -> str:
-        nonlocal include_js
-        if figure is None:
-            return _figure_html(None, False)
-        block = _figure_html(figure, include_js)
-        include_js = False
-        return block
-
     excluded = report["excluded"]
     nationality_table = report["nationality_table"]
     cohort_body = (
@@ -453,9 +444,9 @@ def render_html(report: dict) -> str:
             report[f"{key}_curves"], f"Share still open, by {label}", summary=table if custody_followup else None
         )
         group_body += (
-            take_figure(figure)
+            _figure_html(figure)
             + (f"<p>{html.escape(CUSTODY_CURVE_NOTE)}</p>" if custody_followup and figure is not None else "")
-            + (take_figure(volume_bars(table, f"Proceedings by {label}")) if not table.empty else "")
+            + (_figure_html(volume_bars(table, f"Proceedings by {label}")) if not table.empty else "")
             + _detail_html(
                 f"Duration estimates and counts by {label}",
                 f"<p>{html.escape(median_note())}</p>" + _table_html(_display_table(table))
@@ -475,7 +466,7 @@ def render_html(report: dict) -> str:
     nationality_body = f"<p>{html.escape(omitted_text)}</p>"
     if map_figure is not None:
         nationality_body += (
-            take_figure(map_figure)
+            _figure_html(map_figure)
             + "<p>Gray means no published count. "
             "<a href='https://www.naturalearthdata.com/about/terms-of-use/'>Made with Natural Earth</a>.</p>"
         )
@@ -483,7 +474,7 @@ def render_html(report: dict) -> str:
         labels = ", ".join(f"{row.label} ({row.n:,})" for row in unmapped.itertuples(index=False))
         nationality_body += f"<p>Published groups outside the map include {html.escape(labels)}.</p>"
     nationality_body += (
-        take_figure(
+        _figure_html(
             km_figure(
                 chart_curves(nationality_table, report["nationality_curves"], NATIONALITY_CHART_LIMIT),
                 "Share still open, largest nationality groups",
@@ -495,9 +486,9 @@ def render_html(report: dict) -> str:
         f"<p>{html.escape(year_intro(report))}</p>"
         + (f"<p>{html.escape(report['year_sentence'])}</p>" if report["year_sentence"] else "")
         + f"<p>{html.escape(YEAR_CAVEAT)}</p>"
-        + take_figure(km_figure(report["year_curves"], "Share still open, by filing year"))
+        + _figure_html(km_figure(report["year_curves"], "Share still open, by filing year"))
         + (
-            take_figure(volume_bars(report["year_table"], "Proceedings by eligible filing year", largest_first=False))
+            _figure_html(volume_bars(report["year_table"], "Proceedings by eligible filing year", largest_first=False))
             if not report["year_table"].empty else ""
         )
         + _detail_html("Filing-year duration estimates and counts", _table_html(_display_table(report["year_table"])))
@@ -506,7 +497,7 @@ def render_html(report: dict) -> str:
         f"<p>{html.escape(OUTCOME_INTRO)}</p>"
         + (f"<p>{html.escape(report['absentia_sentence'])}</p>" if report["absentia_sentence"] else "")
         + f"<p>{html.escape(suppressed_sentence(report['outcomes_suppressed'], report['min_group_size']))}</p>"
-        + take_figure(outcome_bars(report["outcome_shares"], OUTCOME_ORDER))
+        + _figure_html(outcome_bars(report["outcome_shares"], OUTCOME_ORDER))
         + _detail_html("Court outcome counts", _table_html(outcome_table(report["outcome_shares"])))
     )
     released_shares = report["released_outcome_shares"]
@@ -517,7 +508,7 @@ def render_html(report: dict) -> str:
     if released_shares.empty:
         released_body += "<p>Released outcomes are unavailable for this cohort or below the disclosure threshold.</p>"
     else:
-        released_body += take_figure(released_outcome_bars(released_shares, PENDING_OUTCOME))
+        released_body += _figure_html(released_outcome_bars(released_shares, PENDING_OUTCOME))
     if report["released_outcomes_suppressed"]:
         released_body += "<p>Some Released outcome counts are withheld under the disclosure threshold.</p>"
     metric_note = (
@@ -537,8 +528,8 @@ def render_html(report: dict) -> str:
     baseline_body = (
         metric_note
         + baseline_notes
-        + take_figure(c_index_figure(scores, "Which estimates ranked wait times best?"))
-        + take_figure(calibration_figure(report["calibration"], "custody_status", 365))
+        + _figure_html(c_index_figure(scores, "Which estimates ranked wait times best?"))
+        + _figure_html(calibration_figure(report["calibration"], "custody_status", 365))
         + _detail_html(
             "Ranking scores and estimated versus observed percentages",
             _table_html(_metrics_display(report["baseline_metrics"]))
@@ -566,7 +557,9 @@ def render_html(report: dict) -> str:
         "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<title>Time in Limbo evaluation</title>"
-        f"<style>{style}</style></head><body>"
+        f"<style>{style}</style>"
+        # Charts draw while the page loads, so Plotly has to come before all of them.
+        f"<script>{get_plotlyjs()}</script></head><body>"
         "<header><h1>Time in Limbo</h1>"
         "<p>How long do removal proceedings stay open?</p></header>"
         + _section("How to read this report", report["limits"], cohort_body)

@@ -390,7 +390,9 @@ def test_nan_groups_in_summarize_metrics_and_baselines():
     assert completed_mae(frame, model.predict_median(frame)) == (pytest.approx(0.0), 25)
 
 
-def test_write_report_utf8_and_plotly_js_when_first_chart_missing(tmp_path: Path):
+def test_write_report_utf8_and_plotly_js_before_every_chart(tmp_path: Path):
+    from plotly.offline import get_plotlyjs
+
     report = build_report(_pattern_frame(), cutoff="2025-01-01", min_group_size=20, as_of="2028-01-01")
     write_report(report, tmp_path)
     html_text = (tmp_path / "report.html").read_text(encoding="utf-8")
@@ -401,7 +403,10 @@ def test_write_report_utf8_and_plotly_js_when_first_chart_missing(tmp_path: Path
     sparse["custody_table"] = report["custody_table"].iloc[0:0].copy()
     sparse_html = render_html(sparse)
     assert "No group was large enough to chart." in sparse_html
-    assert "PlotlyConfig" in sparse_html
+    for page in (html_text, sparse_html):
+        # Charts draw while the page loads, so any chart above Plotly's code stays blank.
+        assert page.count(get_plotlyjs()) == 1
+        assert page.index(get_plotlyjs()) < page.index("plotly-graph-div")
 
 
 def test_still_open_chart_marks_supported_horizons_in_months():
