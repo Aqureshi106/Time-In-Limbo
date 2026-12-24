@@ -326,6 +326,12 @@ def page_outcomes() -> None:
     render_footer()
 
 
+def _keep_judge_view() -> None:
+    """Streamlit clears the selection when someone clicks the open view again. Put it back."""
+    if st.session_state["judge-view"] is None:
+        st.session_state["judge-view"] = st.session_state["judge-view-open"]
+
+
 def page_judges() -> None:
     st.title("Decisions by judge")
     path = _repo_root() / JUDICIAL_SNAPSHOT
@@ -334,9 +340,11 @@ def page_judges() -> None:
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     courts = data["courts"]
+    st.session_state.setdefault("judge-view", "O")
     view = st.segmented_control("Explore judge decisions", list(VIEWS), format_func=VIEWS.get,
-                                default="O", label_visibility="collapsed")
-    if view and view != "O":
+                                key="judge-view", on_change=_keep_judge_view, label_visibility="collapsed")
+    st.session_state["judge-view-open"] = view
+    if view != "O":
         render_context(_repo_root(), data, view, show_chart)
         render_footer()
         return

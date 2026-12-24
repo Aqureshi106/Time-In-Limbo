@@ -138,3 +138,14 @@ def test_context_views_render_offline_and_preserve_the_court():
         if view == "P":
             assert any("same 11 judges" in p.value for p in app.caption)
             assert all("Recent Arrivals" not in p.value for p in app.markdown)
+
+
+def test_clicking_the_open_view_again_keeps_it_open():
+    app = AppTest.from_string("from app.pages_impl import page_judges\npage_judges()").run(timeout=30)
+    for view, heading in [("W", "How do caseloads and experience compare?"), ("A", "Were cases assigned at random?")]:
+        app.get("button_group")[0].set_value([view]).run(timeout=30)
+        for _ in range(2):
+            app.get("button_group")[0].set_value([]).run(timeout=30)
+            assert not app.exception
+            assert app.get("button_group")[0].value == view
+            assert [h.value for h in app.subheader] == [heading]
