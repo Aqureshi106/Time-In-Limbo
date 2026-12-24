@@ -6,6 +6,7 @@ from pathlib import Path
 import duckdb
 from streamlit.testing.v1 import AppTest
 
+from app import pages_impl
 from evaluation.charts import context_bars
 from evaluation.constants import DEFAULT_MIN_GROUP_SIZE
 from evaluation.judicial_context import APPOINTMENTS, CONTEXT_PATH, build_context
@@ -138,3 +139,27 @@ def test_context_views_render_offline_and_preserve_the_court():
         if view == "P":
             assert any("same 11 judges" in p.value for p in app.caption)
             assert all("Recent Arrivals" not in p.value for p in app.markdown)
+
+
+def test_clicking_the_open_view_again_keeps_it_open():
+    app = AppTest.from_string("from app.pages_impl import page_judges\npage_judges()").run(timeout=30)
+    for view, heading in [("W", "How do caseloads and experience compare?"), ("A", "Were cases assigned at random?")]:
+        app.get("button_group")[0].set_value([view]).run(timeout=30)
+        for _ in range(2):
+            app.get("button_group")[0].set_value([]).run(timeout=30)
+            assert not app.exception
+            assert app.get("button_group")[0].value == view
+            assert [h.value for h in app.subheader] == [heading]
+
+
+def test_the_second_term_runs_through_the_data_cutoff(tmp_path, monkeypatch):
+    for name in (Path(SNAPSHOT), CONTEXT_PATH):
+        data = json.loads(name.read_text(encoding="utf-8")) | {"cutoff": "2027-03-15"}
+        copy = tmp_path / name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(pages_impl, "_repo_root", lambda: tmp_path)
+    app = AppTest.from_string("from app.pages_impl import page_judges\npage_judges()").run(timeout=30)
+    app.get("button_group")[0].set_value(["P"]).run(timeout=30)
+    assert not app.exception
+    assert any("January 20, 2025 through March 15, 2027." in p.value for p in app.caption)

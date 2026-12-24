@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import zlib
 from pathlib import Path
 
 import pandas as pd
@@ -101,7 +102,7 @@ def _bundled_snapshot() -> dict | None:
         return None
     try:
         return _cached_snapshot(path, path.stat().st_mtime_ns)
-    except (OSError, EOFError, KeyError, ValueError) as exc:
+    except (OSError, EOFError, KeyError, ValueError, zlib.error) as exc:
         st.error(f"Could not read the bundled dashboard results: {exc}")
         return None
 
@@ -166,7 +167,7 @@ def page_cohort() -> None:
     split_counts = pd.DataFrame(
         {"label": [f"Before {split_label}", f"From {split_label}"], "n": [report["train_rows"], report["test_rows"]]}
     )
-    show_chart(volume_bars(split_counts, "When were the cases filed?"), key="cohort-volume")
+    show_chart(volume_bars(split_counts, "When were the cases filed?", largest_first=False), key="cohort-volume")
     st.caption(
         "We used earlier filings to estimate wait times and later filings to check those estimates. "
         "Each proceeding counts once. One person can have several proceedings."
@@ -275,7 +276,7 @@ def page_filing_year() -> None:
     else:
         show_chart(figure, key="filing-year-duration")
         st.caption("Compare the lines at 12 months to see how many cases were still open a year after filing. Each year shown has at least a full year of follow-up.")
-        show_chart(volume_bars(report["year_table"], "Cases filed each year"), key="filing-year-volume")
+        show_chart(volume_bars(report["year_table"], "Cases filed each year", largest_first=False), key="filing-year-volume")
         with st.expander("Wait times and case counts"):
             st.markdown(year_intro(report))
             st.markdown(YEAR_CAVEAT)
@@ -326,6 +327,12 @@ def page_outcomes() -> None:
     render_footer()
 
 
+def _keep_judge_view() -> None:
+    """Streamlit clears the selection when someone clicks the open view again. Put it back."""
+    if st.session_state["judge-view"] is None:
+        st.session_state["judge-view"] = st.session_state["judge-view-open"]
+
+
 def page_judges() -> None:
     st.title("Decisions by judge")
     path = _repo_root() / JUDICIAL_SNAPSHOT
@@ -334,9 +341,11 @@ def page_judges() -> None:
         return
     data = json.loads(path.read_text(encoding="utf-8"))
     courts = data["courts"]
+    st.session_state.setdefault("judge-view", "O")
     view = st.segmented_control("Explore judge decisions", list(VIEWS), format_func=VIEWS.get,
-                                default="O", label_visibility="collapsed")
-    if view and view != "O":
+                                key="judge-view", on_change=_keep_judge_view, label_visibility="collapsed")
+    st.session_state["judge-view-open"] = view
+    if view != "O":
         render_context(_repo_root(), data, view, show_chart)
         render_footer()
         return

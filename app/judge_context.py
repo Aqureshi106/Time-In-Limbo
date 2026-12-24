@@ -144,7 +144,7 @@ def _assignments(court, all_courts, show_chart):
         )
 
 
-def _terms(court, code, paired, show_chart):
+def _terms(court, code, paired, cutoff, show_chart):
     terms = court["terms"].get("both" if paired else "all", {})
     st.subheader("How did removal orders differ across administrations?")
     if set(terms) != {"Biden", "Trump"}:
@@ -165,9 +165,11 @@ def _terms(court, code, paired, show_chart):
             f"Both groups include the same {biden['judges']} judges with at least 50 matched decisions in each period. "
             "Each decision counts once. Judges can still have different caseloads and case types."
         )
+    last_day = pd.Timestamp(cutoff)
     st.caption(
         "We use the decision date. The first period runs from January 1, 2022 through January 19, 2025. "
-        "The second runs from January 20, 2025 through October 1, 2026. Some cases span both administrations."
+        f"The second runs from January 20, 2025 through {last_day:%B} {last_day.day}, {last_day.year}. "
+        "Some cases span both administrations."
     )
     values = {term: (row["orders"] / row["n"], f"{row['orders']:,} of {row['n']:,} decisions")
               for term, row in terms.items()}
@@ -284,7 +286,7 @@ def render_context(root: Path, data: dict, view: str, show_chart):
         _assignments(court, context["courts"], show_chart)
     elif view == "P":
         choice = right.selectbox("Include", ["All matched decisions", "Same judges in both periods"])
-        _terms(court, code, choice.startswith("Same"), show_chart)
+        _terms(court, code, choice.startswith("Same"), context["cutoff"], show_chart)
     else:
         measure = right.selectbox("Compare judges by", list(MEASURES), format_func=MEASURES.get)
         _workload(court, measure, show_chart)

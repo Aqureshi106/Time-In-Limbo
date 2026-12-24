@@ -390,7 +390,9 @@ def test_nan_groups_in_summarize_metrics_and_baselines():
     assert completed_mae(frame, model.predict_median(frame)) == (pytest.approx(0.0), 25)
 
 
-def test_write_report_utf8_and_plotly_js_when_first_chart_missing(tmp_path: Path):
+def test_write_report_utf8_and_plotly_js_before_every_chart(tmp_path: Path):
+    from plotly.offline import get_plotlyjs
+
     report = build_report(_pattern_frame(), cutoff="2025-01-01", min_group_size=20, as_of="2028-01-01")
     write_report(report, tmp_path)
     html_text = (tmp_path / "report.html").read_text(encoding="utf-8")
@@ -401,7 +403,10 @@ def test_write_report_utf8_and_plotly_js_when_first_chart_missing(tmp_path: Path
     sparse["custody_table"] = report["custody_table"].iloc[0:0].copy()
     sparse_html = render_html(sparse)
     assert "No group was large enough to chart." in sparse_html
-    assert "PlotlyConfig" in sparse_html
+    for page in (html_text, sparse_html):
+        # Charts draw while the page loads, so any chart above Plotly's code stays blank.
+        assert page.count(get_plotlyjs()) == 1
+        assert page.index(get_plotlyjs()) < page.index("plotly-graph-div")
 
 
 def test_still_open_chart_marks_supported_horizons_in_months():
@@ -415,6 +420,8 @@ def test_still_open_chart_marks_supported_horizons_in_months():
     figure = km_figure(curves, "Share still open")
     markers = [(trace.name, trace.x[0], trace.y[0]) for trace in figure.data if trace.mode == "markers"]
     assert markers == [("Longer", 12, 0.8), ("Longer", 24, 0.8), ("Shorter", 12, 1)]
+    # Over a wider dot, Plotly shows the tooltip of the line underneath instead.
+    assert all(trace.marker.size <= 6 for trace in figure.data if trace.mode == "markers")
     assert figure.layout.xaxis.title.text == "Months since filing"
 
 
@@ -838,6 +845,45 @@ def test_model_page_renders_story_charts_and_periods(tmp_path: Path, monkeypatch
     assert any("can change after the first year" in p.value for p in page.markdown)
 
 
+def test_the_map_draws_the_bundled_country_outlines():
+    import gzip
+    import json
+
+    import evaluation.nationality as nationality
+
+    table = pd.DataFrame({"label": ["Mexico", "Ecuador", "Atlantis"], "n": [80_000, 300, 60]})
+    figure, unmapped = nationality.nationality_volume_map(table)
+    assert unmapped["label"].tolist() == ["Atlantis"]
+
+    bundled = Path(nationality.__file__).with_name("world_map.geojson.gz")
+    outlines = {
+        feature["id"]: [
+            point
+            for polygon in feature["geometry"]["coordinates"]
+            for ring in polygon
+            for point in (*ring, (None, None))
+        ]
+        for feature in json.loads(gzip.decompress(bundled.read_bytes()))["features"]
+    }
+    no_count, *countries, _ = figure.data
+    drawn = {trace.name: trace for trace in countries}
+    assert set(drawn) == {"Mexico<br>80,000 proceedings", "Ecuador<br>300 proceedings"}
+    mexico, ecuador = drawn["Mexico<br>80,000 proceedings"], drawn["Ecuador<br>300 proceedings"]
+    assert (mexico.fillcolor, ecuador.fillcolor) == (nationality._VOLUME_COLORS[5], nationality._VOLUME_COLORS[1])
+    for trace, expected in (
+        (mexico, outlines.pop("MEX")),
+        (ecuador, outlines.pop("ECU")),
+        (no_count, [point for outline in outlines.values() for point in outline]),
+    ):
+        # Half of the bundled file's last decimal, so every point still rounds to the same place.
+        np.testing.assert_allclose(
+            np.column_stack([np.asarray(trace.x, dtype=float), np.asarray(trace.y, dtype=float)]),
+            np.asarray(expected, dtype=float),
+            rtol=0,
+            atol=0.0005,
+        )
+
+
 def test_code_names_map_codes_and_pass_unknown_names_through():
     from evaluation.code_names import build_lookup, code_name, display_name
     from evaluation.model_results import covariate_label, reference_sentence
@@ -944,3 +990,12 @@ def test_report_html_has_filing_year_and_outcome_sections(tmp_path: Path):
     assert all(url in page for story in COURT_STORIES for _, url in story.sources)
     assert "How cases end, by court" in page
     assert "removal orders" in page
+
+
+def test_report_lists_filing_years_in_order_instead_of_by_size():
+    years = ["2022"] * 20 + ["2023"] * 40 + ["2025"] * 20
+    frame = pd.DataFrame(
+        [_row(pid, "Detained", "NYC", f"{year}-03-01", f"{year}-09-01") for pid, year in enumerate(years)]
+    )
+    page = render_html(build_report(frame, cutoff="2025-01-01", min_group_size=5))
+    assert '"y":["2022","2023"]' in page

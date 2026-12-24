@@ -15,9 +15,11 @@ from pathlib import Path
 import re
 import unicodedata
 
+import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from evaluation.charts import TOOLBAR
 from evaluation.code_names import code_name
 
 
@@ -48,29 +50,35 @@ def _normalized(label: str) -> str:
 
 
 @lru_cache(maxsize=1)
-def _world_map() -> tuple[dict, dict[str, str]]:
+def _world_map() -> tuple[dict[str, np.ndarray], dict[str, str]]:
+    """Return each map unit's outline, and the unit that every country name belongs to.
+
+    A NaN row ends each ring so that Plotly starts a new shape. Single precision
+    keeps the file's three decimals in half the space of double precision.
+    """
     with gzip.open(_GEOMETRY_PATH, "rt", encoding="utf-8") as source:
-        collection = json.load(source)
+        features = json.load(source)["features"]
+    ring_end = [[np.nan, np.nan]]
+    outlines = {
+        feature["id"]: np.concatenate(
+            [part for polygon in feature["geometry"]["coordinates"] for ring in polygon for part in (ring, ring_end)],
+            dtype="float32",
+        )
+        for feature in features
+    }
     names = {
         _normalized(name): feature["id"]
-        for feature in collection["features"]
+        for feature in features
         for name in feature["properties"]["names"]
     }
-    return collection, names | _LABEL_ALIASES
+    return outlines, names | _LABEL_ALIASES
 
 
-def _map_outline(features: list[dict], color: str, label: str | None = None) -> go.Scatter:
-    longitude = []
-    latitude = []
-    for feature in features:
-        for polygon in feature["geometry"]["coordinates"]:
-            for ring in polygon:
-                x, y = zip(*ring)
-                longitude.extend([*x, None])
-                latitude.extend([*y, None])
+def _map_outline(outlines: list[np.ndarray], color: str, label: str | None = None) -> go.Scatter:
+    points = np.concatenate(outlines)
     return go.Scatter(
-        x=longitude,
-        y=latitude,
+        x=points[:, 0],
+        y=points[:, 1],
         fill="toself",
         fillcolor=color,
         mode="lines",
@@ -88,7 +96,7 @@ def nationality_volume_map(table: pd.DataFrame) -> tuple[go.Figure | None, pd.Da
     if groups.empty:
         return None, groups
 
-    geometry, locations = _world_map()
+    outlines, locations = _world_map()
     groups["label"] = groups["label"].map(lambda label: code_name("nationality", label))
     groups["location"] = groups["label"].map(lambda label: locations.get(_normalized(label)))
     unmapped = groups.loc[groups["location"].isna(), ["label", "n"]].sort_values("n", ascending=False)
@@ -101,15 +109,13 @@ def nationality_volume_map(table: pd.DataFrame) -> tuple[go.Figure | None, pd.Da
 
     counts = mapped.groupby("location")["n"].sum().to_dict()
     names = mapped.groupby("location")["label"].agg(lambda labels: " / ".join(sorted(set(labels)))).to_dict()
-    features = geometry["features"]
-    uncolored = [feature for feature in features if feature["id"] not in counts]
+    uncolored = [outline for key, outline in outlines.items() if key not in counts]
     figure = go.Figure(_map_outline(uncolored, _VOLUME_COLORS[0]))
-    for feature in features:
-        key = feature["id"]
+    for key, outline in outlines.items():
         if key in counts:
             band = bisect_right(_VOLUME_THRESHOLDS, counts[key]) + 1
             label = f"{names[key]}<br>{counts[key]:,} proceedings"
-            figure.add_trace(_map_outline([feature], _VOLUME_COLORS[band], label))
+            figure.add_trace(_map_outline([outline], _VOLUME_COLORS[band], label))
 
     colorscale = [
         (stop / len(_VOLUME_COLORS), color)
@@ -148,7 +154,8 @@ def nationality_volume_map(table: pd.DataFrame) -> tuple[go.Figure | None, pd.Da
         title=dict(text="Cases by recorded nationality", x=0.02, xanchor="left"),
         xaxis=dict(visible=False, range=[-180, 180], constrain="domain"),
         yaxis=dict(visible=False, range=[-60, 85], scaleanchor="x", constrain="domain"),
-        dragmode="pan",
+        dragmode=False,  # Lets a phone scroll the page when a swipe starts on the map.
+        modebar=TOOLBAR,
         hovermode="closest",
         hoverlabel=dict(namelength=-1),
         paper_bgcolor="#ffffff",

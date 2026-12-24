@@ -9,11 +9,13 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-
-import duckdb
+from typing import TYPE_CHECKING
 
 from evaluation.constants import ANALYSIS_CSV, COURT_LABELS, DEFAULT_MIN_GROUP_SIZE
 from evaluation.judicial_context import CONTEXT_PATH, build_context
+
+if TYPE_CHECKING:
+    import duckdb
 
 DEFAULT_SOURCE = "https://huggingface.co/datasets/Nason/eoir-database/resolve/main/eoir.duckdb"
 SNAPSHOT = Path("app/data/judicial_decisions.json")
@@ -153,6 +155,8 @@ def build_snapshot(con: duckdb.DuckDBPyConnection, csv: Path) -> dict:
 
 
 def main() -> None:
+    import duckdb
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, default=Path(ANALYSIS_CSV))
     parser.add_argument("--source", default=DEFAULT_SOURCE, help="EOIR DuckDB file or URL")

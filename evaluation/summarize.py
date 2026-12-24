@@ -51,10 +51,11 @@ def describe_groups(
     """
 
     keys, omitted = published_keys(frame, by, min_group_size)
+    groups = frame.groupby(by)
     rows = []
     curves = []
     for key in keys:
-        group = frame.loc[frame[by].isna()] if pd.isna(key) else frame.loc[frame[by] == key]
+        group = frame.loc[frame[by].isna()] if pd.isna(key) else groups.get_group(key)
         model = fit_km(group)
         median = median_days(model)
         label = group_label(by, key)

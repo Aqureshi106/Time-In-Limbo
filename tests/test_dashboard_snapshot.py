@@ -1,6 +1,9 @@
 """The deployment checkout can render the dashboard from published results."""
 
+import gzip
 import json
+import subprocess
+import sys
 from pathlib import Path
 from shutil import copyfile
 
@@ -25,6 +28,8 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
         assert not at.exception
         assert not at.error
         assert at.get("plotly_chart")
+        # Any other drag mode stops a phone from scrolling when a swipe starts on a chart.
+        assert all(json.loads(chart.proto.spec)["layout"]["dragmode"] is False for chart in at.get("plotly_chart"))
         if page == "cohort":
             assert at.metric[0].value == f"{snapshot['report']['analysis_rows']:,}"
             assert any(heading.value == STORY_HEADING for heading in at.subheader)
@@ -59,6 +64,9 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
             assert displayed.loc["Detained", "Median months to completion"] == (
                 "Insufficient follow-up for a stable estimate"
             )
+        if page == "filing_year":
+            volume = json.loads(at.get("plotly_chart")[1].proto.spec)
+            assert volume["data"][0]["y"] == ["2022", "2023", "2024"]
         if page == "outcomes":
             at.radio[0].set_value("Released custody group").run(timeout=30)
             assert not at.exception
@@ -77,3 +85,20 @@ def test_dashboard_runs_from_snapshot_without_local_analysis(tmp_path, monkeypat
             assert not at.info
             assert at.get("imgs")
             assert any("73.7%" in p.value and "70.2%" in p.value for p in at.markdown)
+
+
+def test_a_damaged_bundle_shows_a_message_instead_of_a_traceback(tmp_path, monkeypatch):
+    bundled = tmp_path / SNAPSHOT_PATH
+    bundled.parent.mkdir(parents=True)
+    bundled.write_bytes(gzip.compress(b"{}")[:10] + b"\xff" * 20)
+    monkeypatch.setattr(pages_impl, "_repo_root", lambda: tmp_path)
+    at = AppTest.from_string("from app.pages_impl import page_cohort\npage_cohort()").run(timeout=30)
+    assert not at.exception
+    assert "Could not read the bundled dashboard results" in at.error[0].value
+
+
+def test_the_published_dashboard_starts_without_the_modeling_packages():
+    check = "import sys, app.pages_impl; print(sorted({'duckdb', 'lifelines', 'matplotlib', 'scipy'} & set(sys.modules)))"
+    root = Path(__file__).resolve().parents[1]
+    result = subprocess.run([sys.executable, "-c", check], cwd=root, capture_output=True, text=True, check=True)
+    assert result.stdout.strip() == "[]"

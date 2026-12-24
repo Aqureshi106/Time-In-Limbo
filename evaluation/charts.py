@@ -20,6 +20,8 @@ _GRID = "#e5ebf3"
 _GUIDE = "#7e8fa6"
 _RATE_TICKS = (0.125, 0.25, 0.5, 1, 2, 4, 8)
 _CURVE_COLORS = (_ACCENT, _TEAL, "#ac4828", "#7550a5", "#926000", "#a33964", "#426b33", "#53647b")
+# On a transparent chart, Plotly's own choice is faint white icons on a gray box.
+TOOLBAR = dict(bgcolor="rgba(255,255,255,0.85)", color=_MUTED, activecolor=_ACCENT)
 
 
 def _base(fig: go.Figure, title: str) -> go.Figure:
@@ -33,6 +35,8 @@ def _base(fig: go.Figure, title: str) -> go.Figure:
         hoverlabel=dict(bgcolor=_INK, bordercolor=_INK, font=dict(color="#ffffff", size=13)),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
+        dragmode=False,  # Lets a phone scroll the page when a swipe starts on the chart.
+        modebar=TOOLBAR,
     )
     axis_style = dict(
         automargin=True, gridcolor=_GRID, linecolor=_GRID, ticks="", zeroline=False,
@@ -99,7 +103,8 @@ def km_figure(curves: pd.DataFrame, title: str, *, summary: pd.DataFrame | None 
                         x=[horizon / DAYS_PER_MONTH],
                         y=[group["still_open"].iloc[position]],
                         mode="markers",
-                        marker=dict(color=color, size=9, line=dict(color="white", width=1)),
+                        # Over a dot wider than 6, Plotly shows the line's tooltip. The outline makes it 9 wide.
+                        marker=dict(color=color, size=6, line=dict(color=color, width=3)),
                         name=label,
                         legendgroup=label,
                         showlegend=False,
@@ -117,10 +122,11 @@ def km_figure(curves: pd.DataFrame, title: str, *, summary: pd.DataFrame | None 
     return figure
 
 
-def volume_bars(table: pd.DataFrame, title: str) -> go.Figure | None:
+def volume_bars(table: pd.DataFrame, title: str, *, largest_first: bool = True) -> go.Figure | None:
+    """Pass `largest_first=False` for periods, so they keep the table's date order."""
     if table.empty:
         return None
-    ordered = table.sort_values("n", ascending=False, kind="stable")
+    ordered = table.sort_values("n", ascending=False, kind="stable") if largest_first else table
     fig = go.Figure(
         go.Bar(
             x=ordered["n"],
